@@ -4465,12 +4465,25 @@
         // notably scrolling a vertical document to its reading start — would
         // measure the wrong layout and silently do nothing.
         let __userStyleReady = Promise.resolve();
+        // Remove the user-style <link> AND settle its load promise. ⚠ A <link>
+        // detached before it finishes loading fires neither `load` nor `error`, so
+        // a bare remove() strands __userStyleReady forever — and
+        // renderMermaidCached() / the pagination pass await it, which is the
+        // eternal 「読み込み中…」 splash by a third route (CLAUDE.md 6/7). Hit by a
+        // Marp deck opened with a saved user style: startup appends the link while
+        // the body is not yet `.marp`, and renderMarp() strips it moments later,
+        // before the app:// fetch completes.
+        function __dropUserStyleLink() {
+            const link = document.getElementById('user-style');
+            if (!link) return;
+            link.remove();
+            if (typeof link.__settle === 'function') link.__settle();
+        }
         function applyUserStyle(name) {
             currentStyle = name || null;
             if (currentStyle) localStorage.setItem('styleName', currentStyle);
             else localStorage.removeItem('styleName');
-            const existing = document.getElementById('user-style');
-            if (existing) existing.remove();
+            __dropUserStyleLink();
             // The style's own @user-vars overrides ride along with the stylesheet,
             // so every entry point (startup, the S-key picker, the Marp-exit
             // re-apply) picks them up without its own call.
@@ -4486,6 +4499,7 @@
             link.rel = 'stylesheet';
             link.href = currentStyle;
             const cssReady = new Promise((resolve) => {
+                link.__settle = resolve;
                 link.addEventListener('load', () => resolve(), { once: true });
                 link.addEventListener('error', () => resolve(), { once: true });
             });
@@ -13693,8 +13707,7 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
             // ancestor selectors like body / #preview). localStorage.styleName
             // is untouched — leaving Marp mode (see the non-Marp branch below)
             // re-applies it.
-            const __userLink = document.getElementById('user-style');
-            if (__userLink) __userLink.remove();
+            __dropUserStyleLink();
             // Restore last view preference.
             let __savedView = localStorage.getItem('marpView');
             if (__savedView !== 'scroll' && __savedView !== 'deck' && __savedView !== 'list') {
