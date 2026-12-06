@@ -10590,10 +10590,61 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                     // beyond `avail` is reached via the scrollbar below.
                     const laidOut = contentH > 0 && avail > 0;
                     const overflow = laidOut && contentH > avail + 1;
-                    const f = overflow ? (__marpAutofit ? Math.max(__MARP_FIT_MIN, avail / contentH) : 1) : 1;
+                    let f = overflow ? (__marpAutofit ? Math.max(__MARP_FIT_MIN, avail / contentH) : 1) : 1;
+                    // ⚠ contentH was measured at the NATURAL width, but the fit widens the
+                    // box to (100/f)%. Text only gets shorter when widened, but a
+                    // width-responsive figure (a mermaid svg at width:100%, an image at
+                    // width:100%) grows in proportion — so f = avail/contentH can leave
+                    // the scaled body taller than `avail`, i.e. a scrollbar on a slide
+                    // reported as fitted (a mermaid + ::: columns slide overshot 569 → 582).
+                    // Re-measure at the width we will apply and re-solve. Height is ~linear
+                    // in the box width w = 1/f (h = a + b·w: the text part a, the
+                    // width-proportional part b·w), and the fit needs f·h = a·f + b = avail,
+                    // so two measurements give f = (avail − b) / a directly. Text reflow is
+                    // only piecewise linear, hence a few bounded passes; each measurement
+                    // uses the applied box model (flex:none, overflow:hidden — see above).
+                    let fitH = contentH;   // body height at the width f will be applied at
+                    if (overflow && __marpAutofit) {
+                        let w1 = 1, h1 = contentH;
+                        for (let pass = 0; pass < 4 && f > __MARP_FIT_MIN + 1e-6; pass++) {
+                            body.style.flex = 'none';
+                            body.style.height = 'auto';
+                            body.style.overflow = 'hidden';
+                            body.style.width = (100 / f) + '%';
+                            const h2 = body.scrollHeight;
+                            body.style.flex = '';
+                            body.style.height = '';
+                            body.style.overflow = '';
+                            body.style.width = '';
+                            fitH = h2;
+                            if (h2 * f <= avail + 1) break;          // fits at its own width
+                            const w2 = 1 / f;
+                            const slope = (w2 - w1) > 1e-9 ? (h2 - h1) / (w2 - w1) : 0;
+                            const base = h1 - slope * w1;
+                            // The fixed-point step avail/h2 is always a valid (if slow)
+                            // improvement; the linear solve, when meaningful, lands on it.
+                            let next = avail / h2;
+                            if (base > 0 && avail > slope) next = Math.min(next, (avail - slope) / base);
+                            next = Math.max(__MARP_FIT_MIN, next);
+                            if (next >= f - 1e-6) break;
+                            w1 = w2; h1 = h2; f = next;
+                            if (f <= __MARP_FIT_MIN + 1e-6) {
+                                // Floored: measure once more so the report is honest.
+                                body.style.flex = 'none';
+                                body.style.height = 'auto';
+                                body.style.overflow = 'hidden';
+                                body.style.width = (100 / f) + '%';
+                                fitH = body.scrollHeight;
+                                body.style.flex = '';
+                                body.style.height = '';
+                                body.style.overflow = '';
+                                body.style.width = '';
+                            }
+                        }
+                    }
                     // Record for the capture-mode layout report. flooredAtMin = even at
                     // the min scale the body still overflows (= a definite "needs fixing").
-                    const flooredAtMin = overflow && (f <= __MARP_FIT_MIN + 1e-6) && (contentH * f > avail + 1);
+                    const flooredAtMin = overflow && (f <= __MARP_FIT_MIN + 1e-6) && (fitH * f > avail + 1);
                     __marpFitReport[idx] = {
                         overflow: !!overflow, scale: f, flooredAtMin: !!flooredAtMin,
                         contentH: contentH, avail: avail
