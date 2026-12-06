@@ -10603,43 +10603,77 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                     // so two measurements give f = (avail − b) / a directly. Text reflow is
                     // only piecewise linear, hence a few bounded passes; each measurement
                     // uses the applied box model (flex:none, overflow:hidden — see above).
+                    // ⚠ And the relation is not even smooth: a table whose long cell
+                    // stops wrapping at 110% width drops from 1073px to 648px in one step,
+                    // so the first guess avail/contentH (0.48 → floored to 0.5) left ~190px
+                    // of a 515px body empty when 0.795 fits. Hence two phases: shrink until
+                    // the body fits at its own width, then — only when that leaves real
+                    // slack — bisect back UP for the largest f that still fits.
                     let fitH = contentH;   // body height at the width f will be applied at
                     if (overflow && __marpAutofit) {
-                        let w1 = 1, h1 = contentH;
-                        for (let pass = 0; pass < 4 && f > __MARP_FIT_MIN + 1e-6; pass++) {
+                        const heightAt = g => {
                             body.style.flex = 'none';
                             body.style.height = 'auto';
                             body.style.overflow = 'hidden';
-                            body.style.width = (100 / f) + '%';
-                            const h2 = body.scrollHeight;
+                            body.style.width = (100 / g) + '%';
+                            const h = body.scrollHeight;
                             body.style.flex = '';
                             body.style.height = '';
                             body.style.overflow = '';
                             body.style.width = '';
-                            fitH = h2;
-                            if (h2 * f <= avail + 1) break;          // fits at its own width
-                            const w2 = 1 / f;
-                            const slope = (w2 - w1) > 1e-9 ? (h2 - h1) / (w2 - w1) : 0;
+                            return h;
+                        };
+                        const fits = (g, h) => g * h <= avail + 1;
+                        // Phase 1 — down: linear solve in w, capped by the fixed-point step.
+                        let lo = 0, hLo = 0, hi = 1, hHi = contentH;
+                        let g = f, w1 = 1, h1 = contentH, hG = contentH;
+                        for (let pass = 0; pass < 4; pass++) {
+                            hG = heightAt(g);
+                            if (fits(g, hG)) { lo = g; hLo = hG; break; }
+                            hi = g; hHi = hG;
+                            if (g <= __MARP_FIT_MIN + 1e-6) break;      // floored, still too tall
+                            const w2 = 1 / g;
+                            const slope = (w2 - w1) > 1e-9 ? (hG - h1) / (w2 - w1) : 0;
                             const base = h1 - slope * w1;
-                            // The fixed-point step avail/h2 is always a valid (if slow)
-                            // improvement; the linear solve, when meaningful, lands on it.
-                            let next = avail / h2;
+                            let next = avail / hG;
                             if (base > 0 && avail > slope) next = Math.min(next, (avail - slope) / base);
-                            next = Math.max(__MARP_FIT_MIN, next);
-                            if (next >= f - 1e-6) break;
-                            w1 = w2; h1 = h2; f = next;
-                            if (f <= __MARP_FIT_MIN + 1e-6) {
-                                // Floored: measure once more so the report is honest.
-                                body.style.flex = 'none';
-                                body.style.height = 'auto';
-                                body.style.overflow = 'hidden';
-                                body.style.width = (100 / f) + '%';
-                                fitH = body.scrollHeight;
-                                body.style.flex = '';
-                                body.style.height = '';
-                                body.style.overflow = '';
-                                body.style.width = '';
+                            next = Math.max(__MARP_FIT_MIN, Math.min(next, g - 1e-3));
+                            w1 = w2; h1 = hG; g = next;
+                        }
+                        if (lo > 0) {
+                            // Phase 2 — up, only while the fitted body uses < 97% of avail
+                            // (a text-only slide whose first guess lands within that costs
+                            // no extra layout). Every render re-fits every slide in scroll
+                            // mode at ~2ms per measurement, so the layout count here is the
+                            // cost that matters: plain bisection took 5–7 per slide, and
+                            // because text reflows a whole line (~40px) at a time a tight
+                            // target is often unreachable, so the search is capped at TWO
+                            // measurements (measured: 38-slide deck, 250ms → ~330ms).
+                            //  1. the fixed-point guess avail/hLo — on a plateau like the
+                            //     table above the height does not change, so it fills
+                            //     `avail` exactly in ONE measurement;
+                            //  2. then regula falsi on F(f) = f·h(f) − avail between lo
+                            //     (F ≤ 0) and hi (F > 0). F is close to linear for text, so
+                            //     one step recovers most of the slack; the step is kept inside the
+                            //     middle 80% of the bracket so a plateau cannot stall it.
+                            const slack = () => lo * hLo < avail * 0.97 && hi - lo > 0.02;
+                            if (slack()) {
+                                const guess = Math.min(hi, avail / hLo);
+                                if (guess > lo + 1e-3 && guess < hi - 1e-3) {
+                                    const hg = heightAt(guess);
+                                    if (fits(guess, hg)) { lo = guess; hLo = hg; } else { hi = guess; hHi = hg; }
+                                }
                             }
+                            for (let k = 0; k < 1 && slack(); k++) {
+                                const fLo = lo * hLo - avail, fHi = hi * hHi - avail;
+                                let mid = (fHi - fLo) > 1e-9 ? lo + (hi - lo) * (-fLo) / (fHi - fLo) : (lo + hi) / 2;
+                                mid = Math.min(hi - (hi - lo) * 0.1, Math.max(lo + (hi - lo) * 0.1, mid));
+                                const hm = heightAt(mid);
+                                if (fits(mid, hm)) { lo = mid; hLo = hm; } else { hi = mid; hHi = hm; }
+                            }
+                            f = lo; fitH = hLo;
+                        } else {
+                            f = g; fitH = hG;                              // floored (or out of passes)
                         }
                     }
                     // Record for the capture-mode layout report. flooredAtMin = even at
@@ -15831,7 +15865,13 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
             menu.style.display = 'none';
             document.body.appendChild(menu);
 
-            const hide = () => { menu.style.display = 'none'; menu.innerHTML = ''; };
+            // ⚠ A flashed result closes the menu on a timer, and the menu element is
+            // shared by every later right-click. The timer must be cancelled by the
+            // next show() / hide(), or a menu reopened within `delay` (1.2s after
+            // 「すべての図を保存…」) is closed under the reader's cursor.
+            let flashTimer = 0;
+            const cancelFlash = () => { if (flashTimer) { clearTimeout(flashTimer); flashTimer = 0; } };
+            const hide = () => { cancelFlash(); menu.style.display = 'none'; menu.innerHTML = ''; };
 
             const addItem = (label, onClick, opts) => {
                 const disabled = !!(opts && opts.disabled);
@@ -15846,7 +15886,8 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                             // Keep the menu up briefly to show the outcome.
                             item.textContent = r.label;
                             if (r.copied) item.classList.add('copied');
-                            setTimeout(hide, r.delay || 600);
+                            cancelFlash();
+                            flashTimer = setTimeout(hide, r.delay || 600);
                         } else {
                             hide();
                         }
@@ -15856,6 +15897,7 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
             };
 
             const show = (e, build) => {
+                cancelFlash();
                 menu.innerHTML = '';
                 build();
                 // display must precede getBoundingClientRect — a hidden element is 0x0.
