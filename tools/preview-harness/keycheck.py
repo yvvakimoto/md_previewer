@@ -1063,16 +1063,21 @@ def main():
 
             load(args.doc)          # samples/sample.md carries mermaid
 
-            # The fall-through cases the empty-area menu deliberately does NOT take.
-            # A selection keeps native Copy and an <img> keeps 「画像を保存」; this
-            # menu offers neither, so swallowing the event would remove the only way.
+            # A selection now belongs to the app's menu (review comments,
+            # preview-review.md) — which is why that menu must carry its own Copy:
+            # taking the event removes WebView2's native one.
+            (want_copy, want_comment) = i18n_ja("menu.copy", "menu.addComment")
             page.evaluate("() => { const p = document.querySelector("
                           "'#preview p:not(:has(.katex))');"
                           " const r = document.createRange(); r.selectNodeContents(p);"
                           " const s = getSelection(); s.removeAllRanges(); s.addRange(r); }")
             right_click_center("#preview p:not(:has(.katex))")
-            check("right-click on a text selection stays native", page.evaluate(VISIBLE), False)
+            check("right-click on a text selection opens the app menu", page.evaluate(VISIBLE), True)
+            check("...offering Copy and Add comment", menu_labels(), [want_copy, want_comment])
+            press(page, "Escape")
             page.evaluate("() => getSelection().removeAllRanges()")
+            # The fall-through case the app menu deliberately does NOT take: an
+            # <img> keeps 「画像を保存」, which this menu does not offer.
             right_click_center("#preview img")
             check("right-click on an image stays native", page.evaluate(VISIBLE), False)
             # ...while empty space in a document that HAS figures offers the batch.

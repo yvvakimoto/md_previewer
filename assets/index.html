@@ -1750,6 +1750,65 @@
         /* フォルダ階層の深さに応じて子要素をインデント（ネストで自動累積） */
         #file-tree details.ft-group > ul { padding-left: 12px; }
         #toc-sidebar.collapsed #file-tree { display: none; }
+        /* Review panel (preview-review.md): the lower part of the sidebar while
+           body.review-panel is on. Comments are painted with ::highlight, never
+           with DOM, so nothing here can reach an export. */
+        #review-panel { display: none; flex-direction: column; min-height: 0; border-top: 1px solid #e1e4e8; font-size: 13px; }
+        body.review-panel #review-panel { display: flex; flex: 0 1 45%; }
+        body.review-panel #toc-content { height: auto; flex: 1 1 55%; min-height: 0; }
+        #toc-sidebar.collapsed #review-panel { display: none; }
+        #review-head { display: flex; align-items: center; padding: 10px 8px 6px 16px; font-weight: 600; }
+        #review-head #review-title { flex: 1; }
+        #review-close { background: transparent; border: none; font-size: 18px; line-height: 1; cursor: pointer; color: #6a737d; padding: 2px 6px; border-radius: 4px; }
+        #review-close:hover { background: rgba(0, 0, 0, 0.06); }
+        #review-tabs { display: flex; gap: 4px; padding: 0 12px 6px; }
+        #review-tabs button { flex: 1; border: 1px solid #d0d7de; background: transparent; color: inherit; border-radius: 6px; padding: 3px 6px; font-size: 12px; cursor: pointer; }
+        #review-tabs button.active { background: #0969da; border-color: #0969da; color: #fff; }
+        #review-tabs button.has-issues:not(.active) { border-color: #cf222e; color: #cf222e; }
+        #review-list { overflow-y: auto; padding: 0 8px 10px; flex: 1; min-height: 0; }
+        .rv-group { font-size: 11px; font-weight: 600; color: #6a737d; margin: 8px 6px 4px; }
+        .rv-item { border: 1px solid #d0d7de; border-left: 3px solid #d4a72c; border-radius: 6px; padding: 6px 8px; margin: 0 2px 6px; cursor: pointer; background: #fff; }
+        .rv-item.rv-resolved { border-left-color: #2da44e; opacity: 0.75; }
+        .rv-item.rv-orphan { border-left-color: #8c959f; border-style: dashed; }
+        .rv-item.rv-issue { border-left-color: #cf222e; }
+        .rv-item.rv-focus { box-shadow: 0 0 0 2px rgba(9, 105, 218, 0.5); }
+        .rv-quote { color: #57606a; font-size: 12px; border-left: 2px solid #d0d7de; padding-left: 6px; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .rv-body, .rv-reply { white-space: pre-wrap; word-break: break-word; }
+        .rv-reply { margin-top: 4px; color: #1a7f37; }
+        .rv-reply::before { content: '↳ '; }
+        .rv-kind { font-size: 11px; font-weight: 600; color: #cf222e; margin-bottom: 2px; }
+        .rv-meta { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 11px; color: #6a737d; }
+        .rv-meta > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .rv-actions button { border: 1px solid #d0d7de; background: transparent; color: inherit; border-radius: 4px; font-size: 11px; padding: 1px 6px; cursor: pointer; }
+        .rv-actions button.armed { background: #cf222e; border-color: #cf222e; color: #fff; }
+        .rv-empty, .rv-error { color: #6a737d; padding: 8px 6px; }
+        .rv-error { color: #cf222e; }
+        body.dark-mode #review-panel { border-top-color: #30363d; }
+        body.dark-mode .rv-item { background: #0d1117; border-color: #30363d; }
+        body.dark-mode .rv-item.rv-resolved { border-left-color: #3fb950; }
+        body.dark-mode .rv-item:not(.rv-resolved):not(.rv-orphan):not(.rv-issue) { border-left-color: #d29922; }
+        body.dark-mode .rv-quote { color: #8b949e; border-left-color: #30363d; }
+        body.dark-mode .rv-reply { color: #3fb950; }
+        body.dark-mode #review-tabs button, body.dark-mode .rv-actions button { border-color: #30363d; }
+        ::highlight(review-open) { background-color: rgba(255, 200, 0, 0.35); text-decoration: underline wavy rgba(191, 135, 0, 0.9); }
+        ::highlight(review-resolved) { background-color: rgba(45, 164, 78, 0.14); }
+        ::highlight(review-focus) { background-color: rgba(9, 105, 218, 0.30); }
+        /* Comments are a reading aid, never part of the document: a PDF prints
+           the live DOM, so the paint has to be switched off there explicitly. */
+        @media print {
+            ::highlight(review-open), ::highlight(review-resolved), ::highlight(review-focus) { background-color: transparent; text-decoration: none; }
+            #review-panel { display: none !important; }
+        }
+        #review-modal blockquote { margin: 0 0 10px; padding: 4px 10px; border-left: 3px solid #d4a72c; color: #57606a; max-height: 6em; overflow: auto; white-space: pre-wrap; }
+        #review-modal textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 8px; border: 1px solid #d0d7de; border-radius: 6px; resize: vertical; background: transparent; color: inherit; }
+        .rv-dlg-actions { display: flex; gap: 8px; margin-top: 14px; align-items: center; }
+        .rv-dlg-actions .rv-spacer { flex: 1; }
+        .rv-dlg-actions .rv-hint { font-size: 12px; color: #6a737d; }
+        .rv-dlg-actions button { padding: 5px 14px; border-radius: 6px; border: 1px solid #d0d7de; background: #f6f8fa; color: #24292e; cursor: pointer; font-size: 13px; }
+        .rv-dlg-actions button.rv-primary { background: #1f883d; border-color: #1f883d; color: #fff; }
+        body.dark-mode #review-modal textarea { border-color: #30363d; }
+        body.dark-mode .rv-dlg-actions button { background: #21262d; color: #c9d1d9; border-color: #30363d; }
+        body.dark-mode .rv-dlg-actions button.rv-primary { background: #238636; border-color: #238636; color: #fff; }
         /* Workspace mode: hide the legacy single-document heading ToC. */
         body.workspace #toc-content { display: none; }
 
@@ -2577,7 +2636,8 @@
 
         #help-modal,
         #style-modal,
-        #mw-edit-modal {
+        #mw-edit-modal,
+        #review-modal {
             position: fixed;
             inset: 0;
             background: rgba(0, 0, 0, 0.5);
@@ -2591,13 +2651,15 @@
         }
         #help-modal.visible,
         #style-modal.visible,
-        #mw-edit-modal.visible {
+        #mw-edit-modal.visible,
+        #review-modal.visible {
             display: flex;
             opacity: 1;
         }
         #help-modal .panel,
         #style-modal .panel,
-        #mw-edit-modal .panel {
+        #mw-edit-modal .panel,
+        #review-modal .panel {
             background: #ffffff;
             color: #24292e;
             border: 1px solid #e1e4e8;
@@ -2615,7 +2677,8 @@
         #help-modal .panel { width: min(680px, calc(100vw - 40px)); }
         #help-modal h2,
         #style-modal h2,
-        #mw-edit-modal h2 {
+        #mw-edit-modal h2,
+        #review-modal h2 {
             margin: 0 0 16px 0;
             font-size: 18px;
             font-weight: 600;
@@ -2624,7 +2687,8 @@
         }
         #help-modal .close,
         #style-modal .close,
-        #mw-edit-modal .close {
+        #mw-edit-modal .close,
+        #review-modal .close {
             position: absolute;
             top: 10px;
             right: 14px;
@@ -2639,7 +2703,8 @@
         }
         #help-modal .close:hover,
         #style-modal .close:hover,
-        #mw-edit-modal .close:hover {
+        #mw-edit-modal .close:hover,
+        #review-modal .close:hover {
             background: #f0f0f0;
             color: #24292e;
         }
@@ -2857,19 +2922,22 @@
         .scale-row label.fs-head input { margin: 0; }
         body.dark-mode #help-modal .panel,
         body.dark-mode #style-modal .panel,
-        body.dark-mode #mw-edit-modal .panel {
+        body.dark-mode #mw-edit-modal .panel,
+        body.dark-mode #review-modal .panel {
             background: #161b22;
             color: #c9d1d9;
             border-color: #30363d;
         }
         body.dark-mode #help-modal .close,
         body.dark-mode #style-modal .close,
-        body.dark-mode #mw-edit-modal .close {
+        body.dark-mode #mw-edit-modal .close,
+        body.dark-mode #review-modal .close {
             color: #8b949e;
         }
         body.dark-mode #help-modal .close:hover,
         body.dark-mode #style-modal .close:hover,
-        body.dark-mode #mw-edit-modal .close:hover {
+        body.dark-mode #mw-edit-modal .close:hover,
+        body.dark-mode #review-modal .close:hover {
             background: #21262d;
             color: #c9d1d9;
         }
@@ -3394,6 +3462,17 @@
                 <div id="toc-title" data-i18n="toc.contents">Contents</div>
                 <nav id="toc-nav"></nav>
             </div>
+            <section id="review-panel">
+                <div id="review-head">
+                    <span id="review-title" data-i18n="review.title">レビュー</span>
+                    <button type="button" id="review-close" aria-label="閉じる" data-i18n-attr="aria-label:common.close">&times;</button>
+                </div>
+                <div id="review-tabs" role="tablist">
+                    <button type="button" id="review-tab-comments" data-tab="comments" class="active">コメント</button>
+                    <button type="button" id="review-tab-issues" data-tab="issues">チェック</button>
+                </div>
+                <div id="review-list"></div>
+            </section>
         </div>
         <div id="preview-container">
             <div id="preview"></div>
@@ -3457,6 +3536,8 @@
             'help.key.n':          { ja: 'セクション自動番号の切り替え', en: 'Toggle automatic section numbering' },
             'help.key.l':          { ja: '行番号の表示切り替え', en: 'Toggle line numbers' },
             'help.key.w':          { ja: '全幅レイアウトの切り替え', en: 'Toggle full-width layout' },
+            'help.key.r':          { ja: 'レビューパネル（コメントと文書チェック）の表示切り替え。本文を選択して右クリック →「コメントを追加…」でコメント',
+                                     en: 'Toggle the review panel (comments and document checks). Select text and right-click → "Add comment…" to comment' },
             'help.key.e':          { ja: 'エディタウィンドウを開く（Vimモード・数式入力補助・文字数カウント）',
                                      en: 'Open the editor window (Vim mode, math input assist, character count)' },
             'help.key.ctrlN':      { ja: '新規の空Markdownファイルを作成', en: 'Create a new empty Markdown file' },
@@ -3548,6 +3629,8 @@
             'copy.failed':         { ja: '失敗しました',  en: 'Failed' },
             'copy.table':          { ja: '表をコピー',   en: 'Copy table' },
             'menu.copyMathML':     { ja: 'MathML をコピー', en: 'Copy MathML' },
+            'menu.copy':           { ja: 'コピー', en: 'Copy' },
+            'menu.addComment':     { ja: 'コメントを追加…', en: 'Add comment…' },
             'menu.copyLatex':      { ja: 'LaTeX をコピー',  en: 'Copy LaTeX' },
             'menu.collapseAll':    { ja: 'すべて閉じる', en: 'Collapse all' },
             'menu.expandAll':      { ja: 'すべて開く',   en: 'Expand all' },
@@ -3740,6 +3823,41 @@
             'toast.toggle':        { ja: '{label}: {state}', en: '{label}: {state}' },
             'toast.marpView':      { ja: '表示: {view}',     en: 'View: {view}' },
             'toggle.wide':         { ja: '全幅表示',         en: 'Full width' },
+            'toggle.review':       { ja: 'レビューパネル', en: 'Review panel' },
+            'review.title':        { ja: 'レビュー', en: 'Review' },
+            'review.tabComments':  { ja: 'コメント {n}', en: 'Comments {n}' },
+            'review.tabIssues':    { ja: 'チェック {n}', en: 'Checks {n}' },
+            'review.empty':        { ja: 'コメントはありません。本文を選択して右クリック →「コメントを追加…」で書けます。',
+                                     en: 'No comments. Select text and right-click → "Add comment…" to write one.' },
+            'review.noIssues':     { ja: '問題は見つかりませんでした。', en: 'No problems found.' },
+            'review.group.open':   { ja: '未解決 ({n})', en: 'Open ({n})' },
+            'review.group.orphan': { ja: '位置が見つからない ({n})', en: 'Position lost ({n})' },
+            'review.group.resolved': { ja: '解決済み ({n})', en: 'Resolved ({n})' },
+            'review.act.resolve':  { ja: '解決', en: 'Resolve' },
+            'review.act.reopen':   { ja: '再開', en: 'Reopen' },
+            'review.act.edit':     { ja: '編集', en: 'Edit' },
+            'review.act.delete':   { ja: '削除', en: 'Delete' },
+            'review.act.deleteConfirm': { ja: '削除する', en: 'Really delete' },
+            'review.dlgAdd':       { ja: 'コメントを追加', en: 'Add comment' },
+            'review.dlgEdit':      { ja: 'コメントを編集', en: 'Edit comment' },
+            'review.dlgHint':      { ja: 'Ctrl+Enter で保存', en: 'Ctrl+Enter to save' },
+            'review.save':         { ja: '保存', en: 'Save' },
+            'review.cancel':       { ja: 'キャンセル', en: 'Cancel' },
+            'review.errEmpty':     { ja: 'コメントを入力してください', en: 'Enter a comment' },
+            'review.errShape':     { ja: 'comments の一覧がありません', en: 'no comments list' },
+            'review.errYaml':      { ja: 'YAML ライブラリを読み込めませんでした', en: 'Could not load the YAML library' },
+            'review.errParse':     { ja: 'レビューファイルを読めません（{msg}）。修正されるまで、ここからは保存しません。',
+                                     en: 'Cannot read the review file ({msg}). Nothing is saved from here until it is fixed.' },
+            'review.errReadOnly':  { ja: 'レビューファイルが壊れているため保存しません', en: 'The review file is unreadable, so nothing was saved' },
+            'review.saveFail':     { ja: 'レビューファイルを保存できませんでした', en: 'Could not save the review file' },
+            'review.toastHasOpen': { ja: '未解決のレビューコメントが {n} 件あります（R で表示）', en: '{n} open review comment(s) — press R to show' },
+            'review.toastReloaded': { ja: 'レビューコメントが更新されました', en: 'Review comments updated' },
+            'review.kind.figure':  { ja: '図の描画エラー', en: 'Figure error' },
+            'review.kind.image':   { ja: '画像が見つからない', en: 'Missing image' },
+            'review.kind.video':   { ja: '動画が見つからない', en: 'Missing video' },
+            'review.kind.link':    { ja: 'リンク切れ', en: 'Broken link' },
+            'review.kind.anchor':  { ja: 'ページ内リンク切れ', en: 'Broken in-page link' },
+            'review.kind.footnote': { ja: '未定義の脚注', en: 'Undefined footnote' },
             'toggle.numbered':     { ja: 'セクション番号',   en: 'Section numbers' },
             'toggle.autofit':      { ja: '自動縮小',         en: 'Shrink to fit' },
             'toggle.laser':        { ja: 'レーザー',         en: 'Laser pointer' },
@@ -6822,6 +6940,8 @@
             const tocClone = tocSidebar.cloneNode(true);
             // The export's tocScript has no drag logic; keep the width, drop the handle.
             tocClone.querySelector('#toc-resizer')?.remove();
+            // Review comments are a reading aid, never part of the artifact.
+            tocClone.querySelector('#review-panel')?.remove();
             tocClone.classList.remove('resizing');
 
             // Rewrite workspace-ToC anchors so they navigate the exported site.
@@ -11166,7 +11286,7 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                     __diagCacheSet(__mermaidCache, key, svg);
                     el.innerHTML = svg;
                 } catch (error) {
-                    el.innerHTML = '<pre style="color: red;">Mermaid Error: ' + error.message + '</pre>';
+                    el.innerHTML = '<pre class="mermaid-error" style="color: red;">Mermaid Error: ' + error.message + '</pre>';
                 }
             }));
             __inspectorSync();
@@ -14908,6 +15028,7 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
             if (isMarpDocument(markdown)) {
                 await renderMarp(markdown);
                 __syncAssetWatch();
+                __reviewAfterRender();
                 __emitRenderDone(true);
                 return;
             }
@@ -15315,6 +15436,7 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
             generateTOC();
 
             __syncAssetWatch();
+            __reviewAfterRender();
             __emitRenderDone(false);
         }
 
@@ -16495,6 +16617,624 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
         // A right-click WebView2 should keep. Deliberately narrow and deliberately
         // explicit: anything NOT listed here now gets the app's menu instead of the
         // native one, so a new native affordance worth keeping has to be added.
+        // ---- review comments + document health check (preview-review.md) ----
+        // Comments live in `<stem>.review.yaml` next to the document — never in
+        // the .md — so the source stays clean and an agent can read / resolve them
+        // with plain file I/O. Each comment is anchored by the block's data-line
+        // PLUS the selected text and a little context, and re-located after every
+        // render: line numbers drift as the document is edited, text mostly does
+        // not. Painting goes through the CSS Custom Highlight API, so #preview's
+        // DOM is never touched — the innerHTML rebuild of every render cannot
+        // strand anything, and no export can carry a comment by accident.
+        const __REVIEW_CTX = 32;             // prefix / suffix context, in chars
+        const __REVIEW_STATUSES = ['open', 'resolved'];
+        // ⚠ Data, not labels — the YAML's `status` / `author` values are read by
+        // the agent skill (references/review.md). Never translate these.
+        const __review = {
+            comments: [],      // normalized sidecar entries
+            error: null,       // parse error text; while set, saving is refused
+            forPath: '',       // the document the list belongs to
+            ranges: new Map(), // id → Range (orphans absent)
+            issues: [],        // health-check findings for the current render
+            tab: 'comments',
+            focusId: null,
+        };
+        const __reviewOn = () => !window.__captureConfig && !!window.ipc;
+        let __reviewHl = null;
+        if (__highlightSupported) {
+            __reviewHl = { open: new Highlight(), resolved: new Highlight(), focus: new Highlight() };
+            __reviewHl.focus.priority = 2;
+            __reviewHl.open.priority = 1;
+            CSS.highlights.set('review-open', __reviewHl.open);
+            CSS.highlights.set('review-resolved', __reviewHl.resolved);
+            CSS.highlights.set('review-focus', __reviewHl.focus);
+        }
+
+        // `C:\docs\report.md` → `C:/docs/report.review.yaml`. Must agree with
+        // `sidecar_path_for` in src/main.rs (the host derives the WRITE path itself).
+        function __reviewSidecarPath(p) {
+            if (!p) return '';
+            const fwd = String(p).replace(/\\/g, '/');
+            const i = fwd.lastIndexOf('/');
+            const name = fwd.slice(i + 1);
+            const dot = name.lastIndexOf('.');
+            const stem = dot > 0 ? name.slice(0, dot) : name;
+            return fwd.slice(0, i + 1) + stem + '.review.yaml';
+        }
+        function __reviewBaseName(p) { return String(p || '').replace(/\\/g, '/').split('/').pop(); }
+
+        // FNV-1a 32 of the source, so a later "what changed since this review"
+        // view can tell which revision a comment was written against.
+        function __reviewHash(s) {
+            let h = 0x811c9dc5;
+            for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+            return h.toString(16).padStart(8, '0');
+        }
+
+        function __reviewNormalize(raw) {
+            const str = (v) => (v == null ? '' : String(v));
+            const c = {
+                id: str(raw.id) || ('c-' + Date.now().toString(36)),
+                line: Number.isFinite(+raw.line) ? Math.max(1, Math.floor(+raw.line)) : 1,
+                quote: str(raw.quote),
+                prefix: str(raw.prefix),
+                suffix: str(raw.suffix),
+                body: str(raw.body),
+                author: str(raw.author) || 'reviewer',
+                status: __REVIEW_STATUSES.includes(raw.status) ? raw.status : 'open',
+                reply: str(raw.reply),
+                created: raw.created instanceof Date ? raw.created.toISOString() : str(raw.created),
+                srcHash: str(raw.srcHash),
+            };
+            return c;
+        }
+
+        // Text index of a block: the concatenated text of its visible text nodes,
+        // plus where each node starts. KaTeX's hidden MathML twin, scripts and
+        // styles are skipped so a quote reads the way the page does.
+        const __REVIEW_SKIP_SEL = '.katex-mathml, script, style, .code-copy-btn, .table-copy-btn';
+        function __reviewTextIndex(root) {
+            const nodes = [];
+            let text = '';
+            const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+                acceptNode: (n) => (n.parentElement && n.parentElement.closest(__REVIEW_SKIP_SEL)
+                    ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+            });
+            for (let n = w.nextNode(); n; n = w.nextNode()) {
+                nodes.push({ node: n, start: text.length });
+                text += n.nodeValue;
+            }
+            return { text, nodes };
+        }
+        // (container, offset) → index into idx.text; -1 when outside the block.
+        function __reviewIndexOf(idx, container, offset) {
+            if (container.nodeType === Node.TEXT_NODE) {
+                const hit = idx.nodes.find((e) => e.node === container);
+                return hit ? hit.start + Math.min(offset, container.nodeValue.length) : -1;
+            }
+            // An element boundary: the first text node at or after it.
+            const probe = document.createRange();
+            probe.setStart(container, Math.min(offset, container.childNodes.length));
+            for (const e of idx.nodes) {
+                if (probe.comparePoint(e.node, 0) >= 0) return e.start;
+            }
+            return idx.text.length;
+        }
+        function __reviewRangeAt(idx, start, end) {
+            const locate = (pos, isEnd) => {
+                for (let i = 0; i < idx.nodes.length; i++) {
+                    const e = idx.nodes[i];
+                    const len = e.node.nodeValue.length;
+                    if (pos < e.start + len || (isEnd && pos === e.start + len)) return [e.node, pos - e.start];
+                }
+                const last = idx.nodes[idx.nodes.length - 1];
+                return last ? [last.node, last.node.nodeValue.length] : null;
+            };
+            const a = locate(start, false), b = locate(end, true);
+            if (!a || !b) return null;
+            const r = document.createRange();
+            r.setStart(a[0], a[1]);
+            r.setEnd(b[0], b[1]);
+            return r;
+        }
+        function __reviewCommonPrefix(a, b) { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; }
+        function __reviewCommonSuffix(a, b) { let i = 0; while (i < a.length && i < b.length && a[a.length - 1 - i] === b[b.length - 1 - i]) i++; return i; }
+
+        // Re-locate one comment in the rendered page: the block at its line
+        // first, then every block, scored by how much of the stored context
+        // still surrounds the quote and by how far the block moved.
+        function __reviewLocate(c, blocks) {
+            if (!c.quote) return null;
+            let best = null;
+            for (const b of blocks) {
+                const idx = b.idx || (b.idx = __reviewTextIndex(b.el));
+                let at = idx.text.indexOf(c.quote);
+                while (at >= 0) {
+                    const ctx = __reviewCommonSuffix(idx.text.slice(Math.max(0, at - __REVIEW_CTX), at), c.prefix)
+                        + __reviewCommonPrefix(idx.text.slice(at + c.quote.length, at + c.quote.length + __REVIEW_CTX), c.suffix);
+                    const score = ctx * 1000 - Math.abs(b.line - c.line) + (b.line === c.line ? 500 : 0);
+                    if (!best || score > best.score) best = { score, b, at };
+                    at = idx.text.indexOf(c.quote, at + 1);
+                }
+            }
+            return best ? __reviewRangeAt(best.b.idx, best.at, best.at + c.quote.length) : null;
+        }
+
+        function __reviewBlocks() {
+            return Array.from(preview.querySelectorAll('[data-line]'))
+                .map((el) => ({ el, line: parseInt(el.getAttribute('data-line'), 10) || 0 }));
+        }
+
+        // Paint every comment. Runs after every render (the old Ranges pointed
+        // into the DOM that render just threw away) and after every list change.
+        function __reviewRepaint() {
+            __review.ranges.clear();
+            if (__reviewHl) { __reviewHl.open.clear(); __reviewHl.resolved.clear(); __reviewHl.focus.clear(); }
+            if (!__reviewOn() || !__review.comments.length || __review.forPath !== currentFilePath) {
+                __reviewRenderPanel();
+                return;
+            }
+            const blocks = __reviewBlocks();
+            for (const c of __review.comments) {
+                const r = __reviewLocate(c, blocks);
+                if (!r) continue;
+                __review.ranges.set(c.id, r);
+                if (__reviewHl) (c.status === 'resolved' ? __reviewHl.resolved : __reviewHl.open).add(r);
+            }
+            if (__review.focusId && __reviewHl && __review.ranges.has(__review.focusId)) {
+                __reviewHl.focus.add(__review.ranges.get(__review.focusId));
+            }
+            __reviewRenderPanel();
+        }
+
+        // Read the sidecar for the open document. A 404 is the common case:
+        // no comments yet.
+        async function __reviewLoad() {
+            const forPath = currentFilePath;
+            if (!__reviewOn() || !forPath) {
+                __review.comments = []; __review.error = null; __review.forPath = forPath;
+                __reviewRepaint();
+                return;
+            }
+            let text = null;
+            try {
+                const url = '/userfile/' + encodePathForUserfile(__reviewSidecarPath(forPath)) + '?r=' + Date.now();
+                const res = await fetch(url, { cache: 'no-store' });
+                if (res.ok) text = await res.text();
+            } catch (_) {}
+            if (forPath !== currentFilePath) return;   // the reader moved on meanwhile
+            let comments = [], error = null;
+            if (text != null && text.trim()) {
+                if (await awaitLib(ensureJsYaml(), 'js-yaml', [])) {
+                    try {
+                        const doc = jsyaml.load(text);
+                        const list = doc && Array.isArray(doc.comments) ? doc.comments : null;
+                        if (!list) throw new Error(t('review.errShape'));
+                        comments = list.filter((x) => x && typeof x === 'object').map(__reviewNormalize);
+                    } catch (e) {
+                        error = String((e && e.message) || e);
+                    }
+                } else {
+                    error = t('review.errYaml');
+                }
+            }
+            const before = __review.forPath === forPath ? __review.comments.length : -1;
+            __review.comments = comments;
+            __review.error = error;
+            __review.forPath = forPath;
+            __reviewRepaint();
+            // Opening a document with open comments says so once, so a reader who
+            // never pressed R learns they are there.
+            const open = comments.filter((c) => c.status === 'open').length;
+            if (before === -1 && open && !document.body.classList.contains('review-panel')) {
+                showToast(t('review.toastHasOpen', { n: open }));
+            }
+        }
+
+        // One write per operation (CLAUDE.md #11). An empty list deletes the file.
+        async function __reviewSave() {
+            if (__review.error) { showToast(t('review.errReadOnly')); return false; }
+            if (!currentFilePath || !window.ipc) return false;
+            let content = '';
+            if (__review.comments.length) {
+                if (!(await awaitLib(ensureJsYaml(), 'js-yaml', []))) { showToast(t('review.errYaml')); return false; }
+                const doc = {
+                    version: 1,
+                    source: __reviewBaseName(currentFilePath),
+                    comments: __review.comments.map((c) => {
+                        const o = { id: c.id, line: c.line, quote: c.quote, prefix: c.prefix, suffix: c.suffix,
+                                    body: c.body, author: c.author, status: c.status };
+                        if (c.reply) o.reply = c.reply;
+                        if (c.created) o.created = c.created;
+                        if (c.srcHash) o.srcHash = c.srcHash;
+                        return o;
+                    }),
+                };
+                content = '# MD Previewer review comments. Schema: status open|resolved; an agent fixes the .md, then sets status: resolved and writes reply.\n'
+                    + jsyaml.dump(doc, { lineWidth: -1, noRefs: true });
+            }
+            window.ipc.postMessage('savesidecar:' + JSON.stringify({ content }));
+            __review.forPath = currentFilePath;
+            __reviewRepaint();
+            return true;
+        }
+        window.__reviewSaved = function (ok) { if (!ok) showToast(t('review.saveFail')); };
+        // The host saw someone else (usually an agent) rewrite the sidecar.
+        let __reviewExtTimer = null;
+        window.__reviewOnSidecarChanged = function () {
+            clearTimeout(__reviewExtTimer);
+            __reviewExtTimer = setTimeout(() => {
+                __reviewLoad().then(() => { if (!__review.error) showToast(t('review.toastReloaded')); });
+            }, 250);
+        };
+
+        // Called from loadFileFromRust. A reload of the same document keeps the
+        // list (the sidecar watcher reports its own changes); a different one
+        // reads its own sidecar and re-targets the host's watch.
+        function __reviewOnDocument(isReload) {
+            if (!__reviewOn()) return;
+            if (isReload && __review.forPath === currentFilePath) return;
+            __review.focusId = null;
+            try { window.ipc.postMessage('sidecarwatch:'); } catch (_) {}
+            __reviewLoad();
+        }
+
+        // The selection a right-click would comment on, or null. Requires a
+        // live selection that starts inside a [data-line] block of #preview.
+        function __reviewSelectionTarget(e) {
+            if (!__reviewOn()) return null;
+            if (e.target.closest('img, video, audio, a[href], input, textarea, [contenteditable]')) return null;
+            const sel = window.getSelection();
+            if (!sel || sel.isCollapsed || !sel.rangeCount || !sel.containsNode(e.target, true)) return null;
+            const range = sel.getRangeAt(0);
+            const startEl = range.startContainer.nodeType === Node.ELEMENT_NODE
+                ? range.startContainer : range.startContainer.parentElement;
+            const block = startEl && preview.contains(startEl) ? startEl.closest('[data-line]') : null;
+            if (!block) return null;
+            const idx = __reviewTextIndex(block);
+            const s = __reviewIndexOf(idx, range.startContainer, range.startOffset);
+            let en = block.contains(range.endContainer)
+                ? __reviewIndexOf(idx, range.endContainer, range.endOffset) : idx.text.length;
+            if (s < 0 || en <= s) return null;
+            // Trim surrounding whitespace off the quote: a triple-click selection
+            // carries a trailing newline the page does not show.
+            let a = s, b = en;
+            while (a < b && /\s/.test(idx.text[a])) a++;
+            while (b > a && /\s/.test(idx.text[b - 1])) b--;
+            if (a >= b) return null;
+            return {
+                line: parseInt(block.getAttribute('data-line'), 10) || 1,
+                quote: idx.text.slice(a, b),
+                prefix: idx.text.slice(Math.max(0, a - __REVIEW_CTX), a),
+                suffix: idx.text.slice(b, b + __REVIEW_CTX),
+                text: sel.toString(),
+            };
+        }
+
+        // ---- the comment dialog (#review-modal) ----
+        let __reviewDialog = null;   // { mode: 'add', target } | { mode: 'edit', id }
+        function __reviewModalEl() { return document.getElementById('review-modal'); }
+        function __reviewOpenDialog(state) {
+            const m = __reviewModalEl();
+            if (!m) return;
+            __reviewDialog = state;
+            const c = state.mode === 'edit' ? __review.comments.find((x) => x.id === state.id) : null;
+            if (state.mode === 'edit' && !c) return;
+            document.getElementById('review-modal-title').textContent = t(c ? 'review.dlgEdit' : 'review.dlgAdd');
+            document.getElementById('review-modal-quote').textContent = c ? c.quote : state.target.quote;
+            const body = document.getElementById('review-modal-body');
+            body.value = c ? c.body : '';
+            m.classList.add('visible');
+            setTimeout(() => body.focus(), 0);
+        }
+        function __reviewCloseDialog() {
+            const m = __reviewModalEl();
+            __reviewDialog = null;
+            if (m) m.classList.remove('visible');
+        }
+        async function __reviewSaveDialog() {
+            const st = __reviewDialog;
+            if (!st) return;
+            const text = document.getElementById('review-modal-body').value.trim();
+            if (!text) { showToast(t('review.errEmpty')); return; }
+            if (__review.error) { showToast(t('review.errReadOnly')); return; }
+            if (st.mode === 'add') {
+                const tg = st.target;
+                const now = new Date();
+                const pad = (n) => String(n).padStart(2, '0');
+                const stamp = now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate())
+                    + '-' + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds());
+                let id = 'c-' + stamp, k = 1;
+                while (__review.comments.some((c) => c.id === id)) id = 'c-' + stamp + '-' + (++k);
+                if (__review.forPath !== currentFilePath) { __review.comments = []; __review.forPath = currentFilePath; }
+                __review.comments.push(__reviewNormalize({
+                    id, line: tg.line, quote: tg.quote, prefix: tg.prefix, suffix: tg.suffix, body: text,
+                    author: 'reviewer', status: 'open', created: now.toISOString().replace(/\.\d+Z$/, 'Z'),
+                    srcHash: __reviewHash(currentMarkdownRaw || ''),
+                }));
+                __review.focusId = id;
+                const sel = window.getSelection();
+                if (sel) sel.removeAllRanges();
+            } else {
+                const c = __review.comments.find((x) => x.id === st.id);
+                if (c) c.body = text;
+            }
+            if (await __reviewSave()) {
+                __reviewCloseDialog();
+                if (!document.body.classList.contains('review-panel')) __reviewSetPanel(true);
+            }
+        }
+
+        // ---- panel operations ----
+        async function __reviewSetStatus(id, status) {
+            const c = __review.comments.find((x) => x.id === id);
+            if (!c) return;
+            c.status = status;
+            await __reviewSave();
+        }
+        async function __reviewDelete(id) {
+            __review.comments = __review.comments.filter((x) => x.id !== id);
+            if (__review.focusId === id) __review.focusId = null;
+            await __reviewSave();
+        }
+        function __reviewReveal(id) {
+            __review.focusId = id;
+            const r = __review.ranges.get(id);
+            if (__reviewHl) { __reviewHl.focus.clear(); if (r) __reviewHl.focus.add(r); }
+            if (r) {
+                const el = r.startContainer.nodeType === Node.ELEMENT_NODE ? r.startContainer : r.startContainer.parentElement;
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            __reviewRenderPanel();
+        }
+        function __reviewRevealLine(line) {
+            const { target } = __blockForLine(line);
+            if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        function __reviewSetPanel(on) {
+            __setBodyClassFlag('review-panel', 'reviewPanel', on);
+            if (on) document.getElementById('toc-sidebar')?.classList.remove('collapsed');
+            __reviewRenderPanel();
+        }
+
+        function __reviewFmtDate(s) {
+            const d = new Date(s);
+            if (isNaN(d)) return '';
+            const pad = (n) => String(n).padStart(2, '0');
+            return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+        }
+        function __reviewRenderPanel() {
+            const list = document.getElementById('review-list');
+            if (!list) return;
+            const cs = __review.forPath === currentFilePath ? __review.comments : [];
+            const nOpen = cs.filter((c) => c.status === 'open').length;
+            const tabC = document.getElementById('review-tab-comments');
+            const tabI = document.getElementById('review-tab-issues');
+            if (tabC) { tabC.textContent = t('review.tabComments', { n: nOpen }); tabC.classList.toggle('active', __review.tab === 'comments'); }
+            if (tabI) { tabI.textContent = t('review.tabIssues', { n: __review.issues.length }); tabI.classList.toggle('active', __review.tab === 'issues'); tabI.classList.toggle('has-issues', __review.issues.length > 0); }
+            if (!document.body.classList.contains('review-panel')) return;
+            let html = '';
+            if (__review.tab === 'issues') {
+                if (!__review.issues.length) html = '<div class="rv-empty">' + escapeHtml(t('review.noIssues')) + '</div>';
+                __review.issues.forEach((it, i) => {
+                    html += '<div class="rv-item rv-issue" data-issue="' + i + '">'
+                        + '<div class="rv-kind">' + escapeHtml(t('review.kind.' + it.kind)) + (it.line ? ' · L' + it.line : '') + '</div>'
+                        + '<div class="rv-body">' + escapeHtml(it.message) + '</div></div>';
+                });
+            } else {
+                if (__review.error) {
+                    html += '<div class="rv-error">' + escapeHtml(t('review.errParse', { msg: __review.error })) + '</div>';
+                }
+                if (!cs.length && !__review.error) html += '<div class="rv-empty">' + escapeHtml(t('review.empty')) + '</div>';
+                const groups = [
+                    ['open', cs.filter((c) => c.status === 'open' && __review.ranges.has(c.id))],
+                    ['orphan', cs.filter((c) => !__review.ranges.has(c.id))],
+                    ['resolved', cs.filter((c) => c.status === 'resolved' && __review.ranges.has(c.id))],
+                ];
+                for (const [g, items] of groups) {
+                    if (!items.length) continue;
+                    html += '<div class="rv-group">' + escapeHtml(t('review.group.' + g, { n: items.length })) + '</div>';
+                    for (const c of items) {
+                        const cls = 'rv-item rv-' + (g === 'orphan' ? 'orphan' : c.status) + (c.id === __review.focusId ? ' rv-focus' : '');
+                        const toggle = c.status === 'open' ? 'resolve' : 'reopen';
+                        html += '<div class="' + cls + '" data-id="' + escapeHtml(c.id) + '">'
+                            + '<div class="rv-quote">' + escapeHtml(c.quote) + '</div>'
+                            + '<div class="rv-body">' + escapeHtml(c.body) + '</div>'
+                            + (c.reply ? '<div class="rv-reply">' + escapeHtml(c.reply) + '</div>' : '')
+                            + '<div class="rv-meta"><span>' + escapeHtml(c.author) + (c.created ? ' · ' + escapeHtml(__reviewFmtDate(c.created)) : '') + '</span>'
+                            + '<span class="rv-actions">'
+                            + '<button type="button" data-act="' + toggle + '">' + escapeHtml(t('review.act.' + toggle)) + '</button>'
+                            + '<button type="button" data-act="edit">' + escapeHtml(t('review.act.edit')) + '</button>'
+                            + '<button type="button" data-act="delete">' + escapeHtml(t('review.act.delete')) + '</button>'
+                            + '</span></div></div>';
+                    }
+                }
+            }
+            list.innerHTML = html;
+        }
+
+        // ---- document health check ----
+        // One selector list instead of a shared class stamped by every engine:
+        // each engine's box keeps its own styling, and this is the one place
+        // that has to know them all. ⚠ A new engine's error box goes here too.
+        const __FIG_ERROR_SEL = '.lib-error, .mermaid-error, .tikz-error, .abc-error, .markwhen-error, '
+            + '.feynman-error, .kataskeve-error, .kataskeve3d-error, .model3d-error, .plotly-error, .linkcard-error';
+        const __healthLinkCache = new Map();   // userfile URL → Promise<boolean>, per document
+        let __healthGen = 0;
+        function __healthLineOf(el) {
+            const b = el && el.closest ? el.closest('[data-line]') : null;
+            return b ? (parseInt(b.getAttribute('data-line'), 10) || 0) : 0;
+        }
+        function __healthShort(s, n = 80) { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+        // Does a local file exist? A one-byte ranged GET on the /userfile/ route
+        // (it honours Range and 404s a missing file) — no host IPC needed.
+        function __healthFileExists(url) {
+            if (!__healthLinkCache.has(url)) {
+                __healthLinkCache.set(url, fetch(url, { headers: { Range: 'bytes=0-0' }, cache: 'no-store' })
+                    .then((r) => r.ok).catch(() => false));
+            }
+            return __healthLinkCache.get(url);
+        }
+        // A local link target, as a /userfile/ URL, or null for anything that is
+        // not a local file (web, mail, in-page anchor, the app's own routes).
+        function __healthLocalUrl(href) {
+            if (!href) return null;
+            // The normal pipeline rewrites a relative link to an absolute
+            // file:/// URL at render time; Marp leaves it relative.
+            if (/^file:\/\//i.test(href)) href = href.replace(/^file:\/\/\/?/i, '');
+            else if (/^(#|[a-z][a-z0-9+.-]*:)/i.test(href) || /^\/\//.test(href)) return null;
+            const path = href.replace(/[?#].*$/, '');
+            if (!path) return null;
+            let raw = path;
+            try { raw = decodeURIComponent(path); } catch (_) {}
+            return toUserfileUrl(raw).replace(/\?v=\d+$/, '');
+        }
+        async function __healthCollect() {
+            const issues = [];
+            preview.querySelectorAll(__FIG_ERROR_SEL).forEach((el) => {
+                issues.push({ kind: 'figure', line: __healthLineOf(el), message: __healthShort(el.textContent, 160) });
+            });
+            preview.querySelectorAll('img').forEach((img) => {
+                if (img.complete && img.naturalWidth === 0 && img.getAttribute('src')) {
+                    issues.push({ kind: 'image', line: __healthLineOf(img), message: __healthShort(img.getAttribute('alt') || '') + ' ← ' + __healthShort(decodeURIComponent(img.getAttribute('src').replace(/^\/userfile\//, '').replace(/\?.*$/, '')), 120) });
+                }
+            });
+            preview.querySelectorAll('video').forEach((v) => {
+                if (v.error || v.networkState === 3) {
+                    const s = v.getAttribute('src') || (v.querySelector('source') && v.querySelector('source').getAttribute('src')) || '';
+                    issues.push({ kind: 'video', line: __healthLineOf(v), message: __healthShort(decodeURIComponent(s.replace(/^\/userfile\//, '').replace(/\?.*$/, '')), 120) });
+                }
+            });
+            const ids = new Set(Array.from(preview.querySelectorAll('[id]')).map((n) => n.id));
+            const linkChecks = [];
+            preview.querySelectorAll('a[href]').forEach((a) => {
+                const href = a.getAttribute('href');
+                if (href.startsWith('#')) {
+                    let id = href.slice(1);
+                    try { id = decodeURIComponent(id); } catch (_) {}
+                    if (id && !ids.has(id)) issues.push({ kind: 'anchor', line: __healthLineOf(a), message: __healthShort(a.textContent) + ' → ' + href });
+                    return;
+                }
+                const url = __healthLocalUrl(href);
+                if (!url) return;
+                const line = __healthLineOf(a);
+                let shown = href.replace(/^file:\/\/\/?/i, '');
+                try { shown = decodeURIComponent(shown); } catch (_) {}
+                const label = __healthShort(a.textContent) + ' → ' + shown;
+                linkChecks.push(__healthFileExists(url).then((ok) => { if (!ok) issues.push({ kind: 'link', line, message: label }); }));
+            });
+            // An undefined footnote reference survives as literal `[^id]` text.
+            const w = document.createTreeWalker(preview, NodeFilter.SHOW_TEXT, {
+                acceptNode: (n) => (n.parentElement && n.parentElement.closest('pre, code, .katex, script, style')
+                    ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+            });
+            for (let n = w.nextNode(); n; n = w.nextNode()) {
+                const m = n.nodeValue.match(/\[\^[^\]\s]+\]/g);
+                if (m) m.forEach((ref) => issues.push({ kind: 'footnote', line: __healthLineOf(n.parentElement), message: ref }));
+            }
+            await Promise.all(linkChecks);
+            issues.sort((a, b) => (a.line || 1e9) - (b.line || 1e9));
+            return issues;
+        }
+        // After every render, and again when an image / video fails late.
+        let __healthTimer = null;
+        function __healthSchedule(delay = 300) {
+            clearTimeout(__healthTimer);
+            const gen = ++__healthGen;
+            __healthTimer = setTimeout(async () => {
+                const issues = await __healthCollect();
+                if (gen !== __healthGen) return;
+                __review.issues = issues;
+                __reviewRenderPanel();
+            }, delay);
+        }
+        // `--check <out.json>`: wait for tikz and for images to settle, then report.
+        window.__healthCheckHeadless = async function () {
+            let msg;
+            try {
+                const deadline = Date.now() + __TIKZ_RENDER_TIMEOUT_MS + 5000;
+                while (preview.querySelector('.tikzjax-loading, script[type="text/tikz"]') && Date.now() < deadline) {
+                    await new Promise((r) => setTimeout(r, 200));
+                }
+                const pending = Array.from(preview.querySelectorAll('img')).filter((i) => !i.complete)
+                    .map((i) => new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }));
+                await Promise.race([Promise.all(pending), new Promise((r) => setTimeout(r, 5000))]);
+                const issues = await __healthCollect();
+                const counts = {};
+                issues.forEach((i) => { counts[i.kind] = (counts[i.kind] || 0) + 1; });
+                msg = { version: 1, file: currentFilePath, ok: issues.length === 0, counts, issues };
+            } catch (e) {
+                msg = { error: String((e && e.message) || e) };
+            }
+            try { window.ipc.postMessage('checkcli:' + JSON.stringify(msg)); } catch (e) {}
+        };
+
+        // Shared post-render hook: renderMarkdown() and renderMarp() both end here.
+        function __reviewAfterRender() {
+            __reviewRepaint();
+            if (!window.__captureConfig) __healthSchedule();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const m = __reviewModalEl();
+            if (m) {
+                document.getElementById('review-modal-save').addEventListener('click', __reviewSaveDialog);
+                document.getElementById('review-modal-cancel').addEventListener('click', __reviewCloseDialog);
+                m.querySelector('.close').addEventListener('click', __reviewCloseDialog);
+                m.addEventListener('click', (e) => { if (e.target === m) __reviewCloseDialog(); });
+                m.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); __reviewCloseDialog(); return; }
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); __reviewSaveDialog(); return; }
+                    if (e.key !== 'Tab') return;
+                    const f = Array.from(m.querySelectorAll('textarea, button')).filter((n) => !n.disabled && n.offsetParent !== null);
+                    if (!f.length) return;
+                    const i = f.indexOf(document.activeElement);
+                    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+                    else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+                });
+            }
+            const panel = document.getElementById('review-panel');
+            if (panel) {
+                panel.addEventListener('click', (e) => {
+                    const tab = e.target.closest('[data-tab]');
+                    if (tab) { __review.tab = tab.getAttribute('data-tab'); __reviewRenderPanel(); return; }
+                    if (e.target.closest('#review-close')) { __reviewSetPanel(false); return; }
+                    const issue = e.target.closest('[data-issue]');
+                    if (issue) {
+                        const it = __review.issues[+issue.getAttribute('data-issue')];
+                        if (it && it.line) __reviewRevealLine(it.line);
+                        return;
+                    }
+                    const item = e.target.closest('.rv-item[data-id]');
+                    if (!item) return;
+                    const id = item.getAttribute('data-id');
+                    const btn = e.target.closest('button[data-act]');
+                    const act = btn ? btn.getAttribute('data-act') : null;
+                    if (act === 'resolve') __reviewSetStatus(id, 'resolved');
+                    else if (act === 'reopen') __reviewSetStatus(id, 'open');
+                    else if (act === 'edit') __reviewOpenDialog({ mode: 'edit', id });
+                    else if (act === 'delete') {
+                        // Two-step, like the markwhen dialog: the write goes straight to disk.
+                        if (btn.classList.contains('armed')) __reviewDelete(id);
+                        else { btn.classList.add('armed'); btn.textContent = t('review.act.deleteConfirm'); }
+                    } else __reviewReveal(id);
+                });
+            }
+            // An image / video that fails after the render settled updates the list.
+            preview.addEventListener('error', (e) => {
+                if (e.target && (e.target.tagName === 'IMG' || e.target.tagName === 'VIDEO' || e.target.tagName === 'SOURCE')) __healthSchedule(200);
+            }, true);
+        });
+        // R: the review panel (comments + checks). Persisted like W / N / L.
+        if (localStorage.getItem('reviewPanel') === 'true') document.body.classList.add('review-panel');
+        onPlainKey('r', () => {
+            if (__reviewModalEl()?.classList.contains('visible')) return;
+            const on = !document.body.classList.contains('review-panel');
+            __reviewSetPanel(on);
+            showToast(t('toast.toggle', { label: t('toggle.review'), state: t(on ? 'common.on' : 'common.off') }));
+        });
+        // ---- end review comments ----
+
         function __nativeMenuWins(e) {
             if (e.target.closest('img, video, audio, a[href], input, textarea, [contenteditable]')) {
                 return true;
@@ -16537,6 +17277,17 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                 // lives), but these did not: WebView2's own menu is the ONLY way
                 // to copy a selection, save an image or copy a link, and this menu
                 // offers none of them — taking the event would remove the ability.
+                // A live text selection can take a review comment. Copy has to be
+                // offered here too: taking the event removes WebView2's native one.
+                const rv = (!k && !fig) ? __reviewSelectionTarget(e) : null;
+                if (rv) {
+                    e.preventDefault();
+                    show(e, () => {
+                        addCopyItem(t('menu.copy'), rv.text);
+                        addItem(t('menu.addComment'), () => { __reviewOpenDialog({ mode: 'add', target: rv }); });
+                    });
+                    return;
+                }
                 if (!k && !fig && __nativeMenuWins(e)) { hide(); return; }
                 e.preventDefault();
 
@@ -17646,6 +18397,7 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                 __emitRenderDone(document.body.classList.contains('marp'));
             }
             if (typeof window.__setActiveFile === 'function') window.__setActiveFile(currentFilePath);
+            __reviewOnDocument(isReload);
             // Back/forward restore: jump to the remembered slide / scroll position.
             // popstate never sets pendingHeadingSlug/pendingScrollToTop, so no conflict.
             if (restoreLine != null) {
@@ -17733,6 +18485,21 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
         };
     </script>
     <div id="toast"></div>
+    <!-- review comment dialog (__reviewOpenDialog). Static markup so applyI18n() reaches it. -->
+    <div id="review-modal" role="dialog" aria-modal="true" aria-labelledby="review-modal-title">
+        <div class="panel">
+            <button class="close" type="button" aria-label="閉じる" data-i18n-attr="aria-label:common.close">&times;</button>
+            <h2 id="review-modal-title"></h2>
+            <blockquote id="review-modal-quote"></blockquote>
+            <textarea id="review-modal-body" rows="5"></textarea>
+            <div class="rv-dlg-actions">
+                <span class="rv-hint" data-i18n="review.dlgHint">Ctrl+Enter で保存</span>
+                <span class="rv-spacer"></span>
+                <button type="button" id="review-modal-cancel" data-i18n="review.cancel">キャンセル</button>
+                <button type="button" class="rv-primary" id="review-modal-save" data-i18n="review.save">保存</button>
+            </div>
+        </div>
+    </div>
     <!-- markwhen item dialog (preview-side editing, __mwOpenDialog). Static markup so
          applyI18n() reaches it; the title is set per open (edit vs add). -->
     <div id="mw-edit-modal" role="dialog" aria-modal="true" aria-labelledby="mw-edit-title">
@@ -17790,6 +18557,7 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                     <tr><td class="keys"><kbd>N</kbd></td><td data-i18n="help.key.n">セクション自動番号の切り替え</td></tr>
                     <tr><td class="keys"><kbd>L</kbd></td><td data-i18n="help.key.l">行番号の表示切り替え</td></tr>
                     <tr><td class="keys"><kbd>W</kbd></td><td data-i18n="help.key.w">全幅レイアウトの切り替え</td></tr>
+                    <tr><td class="keys"><kbd>R</kbd></td><td data-i18n="help.key.r">レビューパネル（コメントと文書チェック）の表示切り替え。本文を選択して右クリック →「コメントを追加…」でコメント</td></tr>
                     <tr><td class="keys"><kbd>E</kbd></td><td data-i18n="help.key.e">エディタウィンドウを開く（Vimモード・数式入力補助・文字数カウント）</td></tr>
                     <tr><td class="keys"><span class="kc"><kbd>Ctrl</kbd>+<kbd>N</kbd></span></td><td data-i18n="help.key.ctrlN">新規の空Markdownファイルを作成</td></tr>
                     <tr><td class="keys"><span class="kc"><kbd>Ctrl</kbd>+<kbd>D</kbd></span></td><td data-i18n="help.key.ctrlD">インストール先フォルダを Explorer で開く</td></tr>

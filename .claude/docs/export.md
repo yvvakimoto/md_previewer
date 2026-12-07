@@ -69,6 +69,8 @@ Chromium's printer paints a scroll container's scrollbar, so every `overflow-x: 
 
 ## Headless HTML export (`--export-html`)
 
+> `--check <out.json>` is this mode's twin for the document health report; it is owned by `preview-review.md`.
+
 `md-previewer.exe <file.md|.mdx> --export-html <out.html>` writes the same artifact `X` → HTML does, with no window and no dialog. It is `--export-png`'s shape with a different final step, and it rides the same rails on purpose:
 
 - **Same headless setup.** `is_capture` is true for both modes (hidden window, no update check at all), and the init script sets `window.__captureConfig = { scale: 1, html: true }`. That object is what pins `--md-font-scale` / `--md-width-scale` to 1 (`__readFontScale()` / `__readWidthScale()`), so the artifact never depends on what the operator last pressed — the same machine-dependence trap described below for PNG. Theme, dark mode and `uiLang` **do** come from the shared localStorage, deliberately: they are the reader's chosen look, the same choice `X` makes.

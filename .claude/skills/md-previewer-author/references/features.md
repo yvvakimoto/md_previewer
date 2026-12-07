@@ -496,6 +496,14 @@ CSV / video it references, so a document with assets travels as one file. Author
 plus its assets in a folder as usual; hand the user a `.mdx` only when they ask for a single
 self-contained file. Edits made in the previewer are repacked into the `.mdx` automatically.
 
+## Review comments — `samples/review.md`
+
+Reviewers comment in the previewer: they select text, then choose 「コメントを追加…」 from the
+right-click menu. The comments go to `<stem>.review.yaml` next to the document, never into
+the `.md`, so **do not write review notes into the document itself**. To answer the
+comments, follow `references/review.md`. The keys and the values `open` / `resolved` /
+`reviewer` / `agent` in that file are data and must not be translated.
+
 ## Theming hooks the author should know
 
 - Dark/light (`M`), user styles (`S`, `assets/*.css` incl. `tategaki.css` vertical writing,

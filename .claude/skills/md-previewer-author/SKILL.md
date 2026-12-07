@@ -1,6 +1,6 @@
 ---
 name: md-previewer-author
-description: Author a Markdown document or a slide deck for this repo's md_previewer (a feature-rich Windows Markdown previewer). Use when the user wants to write/draft/generate a `.md` document, notes, a report, a technical doc, or slides/a deck/a presentation (プレゼン/スライド/資料) — especially in this md_previewer project. The skill first decides whether to lean on the previewer's rich extensions (Marp slides, fenced-div columns/alignment, inline styled spans, footnotes, definition lists, mermaid, markwhen timelines, csv/tsv, plotly, abc music, TikZ/commutative diagrams, geometry and Feynman figures, KaTeX math, image sizing, video/YouTube embeds, vertical-writing) or stay within portable standard Markdown, then writes the file. Do NOT use for editing the previewer's source code or for non-Markdown deliverables (.docx/.pptx/.pdf/.xlsx).
+description: Author a Markdown document or a slide deck for this repo's md_previewer (a feature-rich Windows Markdown previewer). Use when the user wants to write/draft/generate a `.md` document, notes, a report, a technical doc, or slides/a deck/a presentation (プレゼン/スライド/資料) — especially in this md_previewer project. The skill first decides whether to lean on the previewer's rich extensions (Marp slides, fenced-div columns/alignment, inline styled spans, footnotes, definition lists, mermaid, markwhen timelines, csv/tsv, plotly, abc music, TikZ/commutative diagrams, geometry and Feynman figures, KaTeX math, image sizing, video/YouTube embeds, vertical-writing) or stay within portable standard Markdown, then writes the file. Also use to address/resolve review comments on a .md (the .review.yaml next to it; レビューコメントに対応して) or to check a doc for broken links and figures. Do NOT use for editing the previewer's source code or for non-Markdown deliverables (.docx/.pptx/.pdf/.xlsx).
 ---
 
 # md_previewer authoring
@@ -8,6 +8,10 @@ description: Author a Markdown document or a slide deck for this repo's md_previ
 Write a Markdown document or slide deck that renders well in **this repo's md_previewer**.
 The previewer supports CommonMark + GFM plus many extensions; this skill helps you decide
 how much of that to use, then produces a clean `.md` file.
+
+> **Review comments instead of a new document?** If the user asks you to address the review
+> comments on an existing `.md`, or a `<stem>.review.yaml` file sits next to it with open
+> comments, follow `references/review.md`. Skip Steps 1–2 and edit the document in place.
 
 ## Step 1 — Decide the mode, state it, proceed
 
