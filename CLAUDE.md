@@ -31,6 +31,7 @@ substitute.
 | `assets/index.html` — a ` ```lang ` fence; `assets/libs/<engine>` | `.claude/docs/preview-blocks.md` | How do I add an engine? Why must it go through `awaitLib`? Why is the SVG cached without a theme salt? Why does `model3d` share one WebGL context and blit into a 2D canvas? Where does a tikz Japanese label get its colour from? |
 | `assets/index.html` — a `marked` extension, a DOM post-pass, new Markdown syntax | `.claude/docs/preview-markdown-ext.md` | Where are the other implementations? When do I need a sentinel pre-pass? |
 | `assets/index.html` — Copy table / Edit table, anything splicing source by `data-line` | `.claude/docs/preview-tables.md` | Why does edit mode refuse this table? Why is the emitter formatting-preserving? |
+| `assets/index.html` — review comments (`__review*`), the health check (`__health*`, `__FIG_ERROR_SEL`); `savesidecar:` / sidecar watcher / `--check` in `src/main.rs` | `.claude/docs/preview-review.md` | Why is the sidecar path derived by the host? Why a watcher of its own on the folder? Why Highlight API and not `<mark>`? Why won't it overwrite a broken YAML? |
 | `assets/index.html` — `/userfile/` URLs, images, video, cross-file links, history, drag & drop | `.claude/docs/preview-files-media.md` | Why is my Japanese-path image 404ing? Why is `..` resolved to an absolute path? |
 | `assets/marp/*.css`; `renderMarp()` | `.claude/docs/marp.md` | Why did my theme's `pre` never render? Why is a slide clipped instead of scrolling? |
 | `assets/*.css` (not `editor.css`); `@user-vars`; pagination; watermark | `.claude/docs/styles-theming.md` | Why is my 版面 off by one line? How does a theme expose its own settings? |
@@ -75,6 +76,7 @@ README.md 「対応している記法・機能」.
 | ` ```linkcard ` OGP link cards — host-fetched (HTTPS), disk-cached, thumbnail served from the cache, S-modal fetch toggle | `preview-blocks.md`, `rust-host.md` |
 | Footnotes, `::: center/right/left/message/vcenter/columns` fenced divs, `[text]{color=…}` inline spans, definition lists, ruby (`｜猫《ねこ》`), task lists, CJK soft-break join, CJK-friendly `**` emphasis, PDF page breaks (`\newpage` / front-matter `pagebreak: hN`) | `preview-markdown-ext.md` |
 | Copy table for PowerPoint (rich-HTML clipboard); Edit table (writes back to the `.md`) | `preview-tables.md` |
+| Review comments for the agent loop: select → right-click 「コメントを追加…」 → `<stem>.review.yaml` sidecar, `R` panel, live reload when an agent rewrites it; document health check (panel tab + headless `--check <out.json>`) | `preview-review.md` |
 | Right-click a rendered figure → save it alone as SVG / PNG, or copy it to the clipboard as SVG / PNG (canvas engines: PNG only); right-click **empty** preview space → save every figure into one picked folder, plus the app's own back / forward (which that menu displaced) | `preview-blocks.md`, `preview-files-media.md` |
 | Clickable task-list checkboxes — a click rewrites that one `- [ ]` line in the `.md` (both pipelines; inert in every export) | `preview-markdown-ext.md` |
 | Images via the `/userfile/` route with `\|WxH` sizing and `../` paths; referenced images / video re-fetched when overwritten on disk (`assetwatch:` + `?v=` cache generation) and `F5` / `Ctrl+R` manual reload; video + YouTube embeds; cross-file `.md` links with back/forward history; `Ctrl`+click opens a new window; drag & drop; `Ctrl+N` new file; `Ctrl+D` install dir | `preview-files-media.md` |
@@ -191,6 +193,7 @@ than in a detail doc, so that a missed pointer is not fatal.
    eternal splash by a second route.
 8. ⚠ **Register a new async figure kind in `shoot.py`'s `_FIGURES_READY_JS`**, or its output is
    silently missing from every screenshot and every DOM digest.
+8a. **Add the engine's error-box class to `__FIG_ERROR_SEL`**, or its failures are invisible to the review panel's check tab and to `--check` (`preview-review.md`).
 8b. ⚠ **A `<canvas>` figure must never be sized from layout, and never gets a WebGL context of
    its own.** `kataskeve3d` and `model3d` both take their size from the fence spec, because
    `clientWidth` is 0 on a `display:none` deck slide, untransformed in list mode, and different
@@ -304,8 +307,8 @@ than in a detail doc, so that a missed pointer is not fatal.
 
 ## Mirror implementations — change both sides
 
-Thirty pairs. **The twelve with no machine check are the real invariant surface**; the
-eighteen that are checked (or partly checked) can rely on the harness remembering.
+Thirty-two pairs. **The thirteen with no machine check are the real invariant surface**; the
+nineteen that are checked (or partly checked) can rely on the harness remembering.
 
 | A | B | Checked by |
 |---|---|---|
@@ -338,6 +341,8 @@ eighteen that are checked (or partly checked) can rely on the harness rememberin
 | `mermaidBaseConfig()` + `MERMAID_FONT_STACK` / `MERMAID_LAYOUT` / `MERMAID_THEME_CSS` — `assets/index.html` | `mermaidConfig()` + its own three copies — `assets/inspector/inspector.js` (the inspector must lay out what the preview laid out; the `--md-mermaid-*` palette is deliberately preview-only) | ❌ |
 | `parseMermaidScale()` — `assets/index.html` | `stripScale()` — `assets/inspector/inspector.js` (body only; the factor is meaningless there) | ❌ |
 | `isTouchpadWheel()` — `assets/inspector/inspector.js` | `__isTouchpadWheel()` — `assets/index.html` (mouse notch vs. touchpad pinch; ⚠ a pinch reports `wheelDeltaY` 120 like a notch) | partial (`inspectorcheck.py` and `keycheck.py` each feed the measured pinch shape to their own copy) |
+| `sidecar_path_for()` — `src/main.rs` (the WRITE path) | `__reviewSidecarPath()` — `assets/index.html` (the READ path; stem = name minus its last extension) | per-side only (`cargo test sidecar`, `reviewcheck.py`) |
+| `__FIG_ERROR_SEL` — `assets/index.html` | every engine's error-box class (`.tikz-error`, `.mermaid-error`, …) | partial (`reviewcheck.py` fails a mermaid figure) |
 | `samples/` | the skill's committed snapshot — `.claude/skills/md-previewer-author/samples/` (the installer sources the repo's copy directly, so only the snapshot can drift) | ✅ `skillcheck.py` |
 
 ---
@@ -352,6 +357,7 @@ eighteen that are checked (or partly checked) can rely on the harness rememberin
 | the preview context menu's reach (`__nativeMenuWins`) or the history index (`__histCanGo`, `history.state.idx`) | `keycheck.py` (+ `tablecheck.py` for the `.table-editing` guard) |
 | `--md-font-scale` / `--md-width-scale`, a theme's base `font-size` or `max-width`, `with_hotkeys_zoom` | `keycheck.py` + `exportcheck.py` + `pdfcheck.py` (the scaled cases are the only ones that can see either) |
 | preview table edit mode | `python tools/preview-harness/tablecheck.py` + `node tools/preview-harness/table-model.test.cjs` |
+| review comments, the health check, `savesidecar:` / `--check` | `python tools/preview-harness/reviewcheck.py` + `cargo test sidecar` (the sidecar watcher and `--check` exit codes need the real exe) |
 | markwhen item editing — the `data-mw-*` stamps in `__mwBuildTimeline` / `__mwBuildCalendar`, `__mwFlatten`'s `idx`, the `__mw*` edit model, `__mwLocate` / `__mwCommit`, `#mw-edit-modal` | `python tools/preview-harness/markwhencheck.py` + `node tools/preview-harness/markwhen-edit.test.cjs` |
 | task-list checkboxes, `applyTaskLists()`, `__isTypingTarget()` | `python tools/preview-harness/taskcheck.py` (+ `keycheck.py` for the focus case, `flickercheck.py` for the echo skip) |
 | `renderMarp()`'s rebuild — anything before its first `await`, the height / scroll hold, the plotly carry-over, `loadFileFromRust()`'s reload path | `python tools/preview-harness/flickercheck.py` (the only check that sees intermediate frames: a deck frame with no `.active` slide is the black flash) |
@@ -395,6 +401,7 @@ unless noted.
 | `minCheckIntervalMinutes` default (`src/updater.rs`) | 360 | ⚠ GitHub allows 60 unauthenticated req/h **per IP**; a NATted office would burn it and go silently un-notified |
 | `timeoutMs` default (`src/updater.rs`) | 4000 share / 8000 github | HTTPS pays DNS + TLS before the first byte |
 | `NOTES_MAX_CHARS` / `MANIFEST_MAX_BYTES` / `INSTALLER_MAX_BYTES` (`src/updater.rs`) | 160 / 2 MB / 200 MB | banner card width; caps on anything read off the network |
+| `__REVIEW_CTX` | 32 | chars of rendered prefix / suffix stored with a review comment; context overlap outranks line distance when re-locating |
 | `LINKCARD_WAIT_MS` | 6000 | how long a render waits for link-card answers before leaving the fallback card (a late answer still patches). Must exceed the host's 5 s page cap so the usual slow fetch lands inside it |
 | `PAGE_TIMEOUT_MS` / `IMAGE_TIMEOUT_MS` / `PAGE_MAX_BYTES` / `IMAGE_MAX_BYTES` / `CACHE_TTL` (`src/linkcard.rs`) | 5 s / 8 s / 1 MB (truncated) / 5 MB / 7 days | link-card fetch caps; a failure is never cached on disk |
 | `__DIAGRAM_CACHE_MAX` | 200 | FIFO cap bounding diagram memory across long sessions |

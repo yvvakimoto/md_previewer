@@ -268,6 +268,8 @@
     'keys.n':         { ja: 'セクション自動番号の切り替え', en: 'Toggle automatic section numbering' },
     'keys.l':         { ja: '行番号の表示切り替え', en: 'Toggle line numbers' },
     'keys.w':         { ja: '全幅レイアウトの切り替え', en: 'Toggle full-width layout' },
+    'keys.r':         { ja: 'レビューパネル（コメントと文書チェック）の表示切り替え。本文を選択して右クリック →「コメントを追加…」でコメント',
+                        en: 'Toggle the review panel (comments and document checks). Select text and right-click → "Add comment…" to comment' },
     'keys.zoom':      { ja: '本文の文字サイズ 拡大 / 縮小 / 既定',
                         en: 'Body text size: larger / smaller / reset' },
     'keys.fontScaleWheel': { ja: '本文の文字サイズを拡大 / 縮小（タッチパッドのピンチも可）',

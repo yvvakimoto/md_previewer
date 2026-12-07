@@ -188,6 +188,22 @@ enum CustomEvent {
     // render that never settles cannot leave a hidden process behind.
     HtmlExportStart,
     HtmlExportDone { ok: bool },
+    // Review comments (`.claude/docs/preview-review.md`). `savesidecar:` wrote
+    // `<stem>.review.yaml` on the IPC thread → SidecarSaved lets the loop repack
+    // an `.mdx` and answer the preview. `sidecarwatch:` (sent after every
+    // document load) → SidecarWatch re-targets the dedicated sidecar watcher;
+    // its handler posts SidecarChanged when someone else (an agent) rewrites,
+    // creates or deletes the file.
+    SidecarSaved { path: PathBuf, ok: bool },
+    SidecarWatch,
+    SidecarChanged,
+    // Headless `--check <out.json>`: the same hidden-window shape as
+    // `--export-html`. `renderdone:` → CheckStart asks the preview for its
+    // health report (`__healthCheckHeadless`); the `checkcli:` answer is
+    // written on the IPC thread → CheckDone exits with `code`
+    // (0 clean, 1 problems found, 2 could not run).
+    CheckStart,
+    CheckDone { code: i32 },
     // Auto-update (see `updater`). The background check — kicked off only after
     // the first render, see StartUpdateCheck — found a newer version upstream
     // (GitHub Releases by default, or an internal share) → show the preview's
@@ -540,6 +556,22 @@ fn resolve_asset_path(raw: &str, doc_dir: Option<&Path>) -> Option<PathBuf> {
     let p = PathBuf::from(raw.replace('/', std::path::MAIN_SEPARATOR_STR));
     let abs = if p.is_absolute() { p } else { doc_dir?.join(p) };
     Some(normalize_lexically(&abs))
+}
+
+/// The review-comment sidecar of `doc`: `<stem>.review.yaml` in the same
+/// folder (`report.md` → `report.review.yaml`). The preview never names this
+/// path — the host derives it from the open document, so a `savesidecar:`
+/// payload can only ever write this one file. `None` when `doc` has no stem.
+fn sidecar_path_for(doc: &Path) -> Option<PathBuf> {
+    let stem = doc.file_stem()?.to_str()?;
+    if stem.is_empty() {
+        return None;
+    }
+    let name = format!("{stem}.review.yaml");
+    Some(match doc.parent() {
+        Some(dir) => dir.join(name),
+        None => PathBuf::from(name),
+    })
 }
 
 /// Does `p` lie inside `root` (or equal it)? Case-insensitive like [`paths_equal`].
@@ -1598,6 +1630,8 @@ fn main() -> wry::Result<()> {
     let mut cap_scale: f64 = 2.0;
     // `--export-html <out.html>`: headless single-file HTML export (export.md).
     let mut html_out: Option<PathBuf> = None;
+    // `--check <out.json>`: headless document health report (preview-review.md).
+    let mut check_out: Option<PathBuf> = None;
     // Set by the parent when this process was spawned from a Ctrl+click
     // (`openmdnew:`): where to put the window instead of centring it.
     let mut win_pos: Option<(f64, f64)> = None;
@@ -1611,6 +1645,10 @@ fn main() -> wry::Result<()> {
                 }
                 "--export-html" => {
                     html_out = args.get(i + 1).map(PathBuf::from);
+                    i += 2;
+                }
+                "--check" => {
+                    check_out = args.get(i + 1).map(PathBuf::from);
                     i += 2;
                 }
                 "--slides" => {
@@ -1685,6 +1723,24 @@ fn main() -> wry::Result<()> {
             Some("--export-html takes a single .md / .mdx file, not a folder")
         } else if file_path.is_none() {
             Some("--export-html: no readable input file")
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            eprintln!("{}", why);
+            std::process::exit(2);
+        }
+    }
+    // `--check` takes the same single document and is exclusive with both
+    // other headless modes; same exit-2-before-any-window contract.
+    let check_out: Option<PathBuf> = check_out.map(|p| to_abs(&p));
+    if check_out.is_some() {
+        let why = if capture_config.is_some() || html_out.is_some() {
+            Some("--check cannot be combined with --export-png / --export-html")
+        } else if dir_path.is_some() {
+            Some("--check takes a single .md / .mdx file, not a folder")
+        } else if file_path.is_none() {
+            Some("--check: no readable input file")
         } else {
             None
         };
@@ -1785,7 +1841,7 @@ fn main() -> wry::Result<()> {
     // keep it hidden so the user never sees it flash. CDP `Page.captureScreenshot`
     // with `captureBeyondViewport:true` rasterizes off the renderer, not the
     // window surface, so a hidden window still produces valid PNGs.
-    if capture_config.is_some() || html_out.is_some() {
+    if capture_config.is_some() || html_out.is_some() || check_out.is_some() {
         window_builder = window_builder.with_visible(false);
     }
     let window = window_builder.build(&event_loop).unwrap();
@@ -1943,6 +1999,9 @@ fn main() -> wry::Result<()> {
         // `--export-html` shares the capture-mode pins (font / width scale at
         // 1, no update check) but never calls __prepareCapture.
         None if html_out.is_some() => "window.__captureConfig = { scale: 1, html: true };\n".to_string(),
+        // `--check` shares the same pins; `check` tells the preview to skip the
+        // review sidecar (a report is about the document, not the comments).
+        None if check_out.is_some() => "window.__captureConfig = { scale: 1, check: true };\n".to_string(),
         None => String::new(),
     };
     let init_script = format!(
@@ -1976,8 +2035,9 @@ fn main() -> wry::Result<()> {
     // built before that, so both need this plain flag instead. `bool: Copy`, so
     // the `move` IPC closure copies it and it stays usable for the watchdog.
     // `--export-html` is headless too: same hidden window, same update ban.
-    let is_capture = capture_config.is_some() || html_out.is_some();
+    let is_capture = capture_config.is_some() || html_out.is_some() || check_out.is_some();
     let is_html_export = html_out.is_some();
+    let is_check = check_out.is_some();
     // Owned inputs for the update worker, which no longer runs here: the check
     // is kicked off only once the preview reports its initial render (see the
     // `StartUpdateCheck` arm). `load_config` used to run on this thread before
@@ -2248,6 +2308,7 @@ fn main() -> wry::Result<()> {
 
     let ipc_event_proxy = event_proxy.clone();
     let ipc_html_out = html_out.clone();
+    let ipc_check_out = check_out.clone();
     let ipc_current_file = current_file.clone();
     let ipc_editor_registry = editor_registry.clone();
     let ipc_inspector_registry = inspector_registry.clone();
@@ -2396,6 +2457,82 @@ fn main() -> wry::Result<()> {
                 }
             };
             let _ = ipc_event_proxy.send_event(CustomEvent::HtmlExportDone { ok });
+        } else if let (Some(payload), Some(out)) = (message.strip_prefix("checkcli:"), ipc_check_out.as_ref()) {
+            // `--check`: the preview's health report. The JSON is written as-is
+            // (pretty-printed when it parses); the exit code says whether it
+            // listed any problem, so a caller can branch without reading it.
+            #[derive(Deserialize)]
+            struct CheckPayload {
+                #[serde(default)]
+                issues: Vec<serde_json::Value>,
+                #[serde(default)]
+                error: Option<String>,
+            }
+            let code = match serde_json::from_str::<CheckPayload>(payload) {
+                Ok(CheckPayload { error: Some(e), .. }) => {
+                    dbg_log!("check: page reported an error: {}", e);
+                    2
+                }
+                Ok(p) => {
+                    let pretty = serde_json::from_str::<serde_json::Value>(payload)
+                        .ok()
+                        .and_then(|v| serde_json::to_string_pretty(&v).ok())
+                        .unwrap_or_else(|| payload.to_string());
+                    if let Some(parent) = out.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    match std::fs::write(out, pretty.as_bytes()) {
+                        Ok(()) => {
+                            dbg_log!("check: wrote {:?} ({} issue(s))", out, p.issues.len());
+                            if p.issues.is_empty() { 0 } else { 1 }
+                        }
+                        Err(e) => {
+                            dbg_log!("check: failed to write {:?}: {}", out, e);
+                            2
+                        }
+                    }
+                }
+                Err(e) => {
+                    dbg_log!("check: bad payload: {}", e);
+                    2
+                }
+            };
+            let _ = ipc_event_proxy.send_event(CustomEvent::CheckDone { code });
+        } else if let Some(payload) = message.strip_prefix("savesidecar:") {
+            // Review comments: rewrite (or, for an empty `content`, delete) the
+            // open document's `<stem>.review.yaml`. The path is derived here,
+            // never taken from the payload — see `sidecar_path_for`. Suppressed
+            // like every self-write so the sidecar watcher does not echo it.
+            // ⚠ Not `savefile:`: its EditorSavedContent arm would load the YAML
+            // as the document.
+            #[derive(Deserialize)]
+            struct SidecarPayload { content: String }
+            let target = ipc_current_file
+                .lock()
+                .unwrap()
+                .as_deref()
+                .and_then(sidecar_path_for);
+            match (serde_json::from_str::<SidecarPayload>(payload), target) {
+                (Ok(p), Some(path)) => {
+                    let res = if p.content.trim().is_empty() {
+                        suppress_watcher(&path, &ipc_suppressed_saves);
+                        match fs::remove_file(&path) {
+                            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+                            _ => Ok(()),
+                        }
+                    } else {
+                        write_suppressed(&path, p.content.as_bytes(), &ipc_suppressed_saves)
+                    };
+                    if let Err(e) = &res {
+                        eprintln!("savesidecar: write failed for {:?}: {}", path, e);
+                    }
+                    let _ = ipc_event_proxy.send_event(CustomEvent::SidecarSaved { path, ok: res.is_ok() });
+                }
+                (Err(e), _) => eprintln!("savesidecar: bad payload: {}", e),
+                (_, None) => eprintln!("savesidecar: no document open"),
+            }
+        } else if message == "sidecarwatch:" {
+            let _ = ipc_event_proxy.send_event(CustomEvent::SidecarWatch);
         } else if let Some(payload) = message.strip_prefix("exporthtml:") {
             // Webview asks the host to save an HTML artifact via a native Save-As dialog.
             // Payload is JSON: { "suggestedName": "...", "html": "..." }.
@@ -2886,6 +3023,8 @@ fn main() -> wry::Result<()> {
             //                   capture-only, so there is nothing to parse here.
             if is_html_export {
                 let _ = ipc_event_proxy.send_event(CustomEvent::HtmlExportStart);
+            } else if is_check {
+                let _ = ipc_event_proxy.send_event(CustomEvent::CheckStart);
             } else if is_capture {
                 #[derive(Deserialize)]
                 struct RenderDoneMsg { marp: bool, slides: usize }
@@ -2998,6 +3137,15 @@ fn main() -> wry::Result<()> {
             std::thread::sleep(Duration::from_millis(HTML_EXPORT_WATCHDOG_MS));
             dbg_log_write("export-html: watchdog fired");
             let _ = proxy.send_event(CustomEvent::HtmlExportDone { ok: false });
+        });
+    }
+    if is_check {
+        // Same budget as --export-html: it must outlast the page's own tikz wait.
+        let proxy = event_proxy.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(HTML_EXPORT_WATCHDOG_MS));
+            dbg_log_write("check: watchdog fired");
+            let _ = proxy.send_event(CustomEvent::CheckDone { code: 2 });
         });
     }
 
@@ -3193,6 +3341,16 @@ fn main() -> wry::Result<()> {
     // `bool` owned by the event loop *is* the whole idempotency story — no
     // AtomicBool, no Once, nothing to reason about across threads.
     let mut update_check_started = false;
+    // Review-comment sidecar watch (preview-review.md). A watcher of its own,
+    // not a path on the shared one: the sidecar usually does not exist yet when
+    // the document opens (an agent creates it), and notify cannot watch a
+    // missing file — so this watches the document's FOLDER, non-recursively,
+    // and its handler keeps only events for the one target path. Keeping it
+    // off the shared watcher leaves that thread's single-file / workspace
+    // routing untouched. Re-targeted on every `sidecarwatch:`; dropping the
+    // watcher is the unwatch.
+    let mut sidecar_watch: Option<(PathBuf, RecommendedWatcher)> = None;
+    let sidecar_target: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
 
     // Run event loop
     event_loop.run(move |event, target, control_flow| {
@@ -3637,6 +3795,80 @@ fn main() -> wry::Result<()> {
             }
             Event::UserEvent(CustomEvent::HtmlExportDone { ok }) => {
                 *control_flow = ControlFlow::ExitWithCode(if ok { 0 } else { 1 });
+            }
+            Event::UserEvent(CustomEvent::CheckStart) => {
+                dbg_log!("check: render done, collecting the report");
+                if let Ok(wv) = webview.lock() {
+                    let _ = wv.evaluate_script(
+                        "if (typeof window.__healthCheckHeadless === 'function') { window.__healthCheckHeadless(); } \
+                         else { window.ipc.postMessage('checkcli:' + JSON.stringify({ error: 'no __healthCheckHeadless' })); }",
+                    );
+                }
+            }
+            Event::UserEvent(CustomEvent::CheckDone { code }) => {
+                *control_flow = ControlFlow::ExitWithCode(code);
+            }
+            Event::UserEvent(CustomEvent::SidecarSaved { path, ok }) => {
+                // An `.mdx` keeps its sidecar inside the bundle: repack exactly
+                // as a document save does.
+                if ok {
+                    maybe_repack_mdx(&path, &mdx_session, &evloop_suppressed);
+                }
+                if let Ok(wv) = webview.lock() {
+                    eval_js_fn(&wv, "__reviewSaved", &[&ok.to_string()]);
+                }
+            }
+            Event::UserEvent(CustomEvent::SidecarWatch) => {
+                let target = current_file.lock().unwrap().as_deref().and_then(sidecar_path_for);
+                let dir = target.as_ref().and_then(|t| t.parent().map(|d| d.to_path_buf()));
+                *sidecar_target.lock().unwrap() = target;
+                let same_dir = match (&dir, sidecar_watch.as_ref().map(|(d, _)| d)) {
+                    (Some(a), Some(b)) => paths_equal(a, b),
+                    (None, None) => true,
+                    _ => false,
+                };
+                if !same_dir {
+                    sidecar_watch = None;
+                    if let Some(d) = dir {
+                        let proxy = event_proxy.clone();
+                        let tgt = sidecar_target.clone();
+                        let sup = evloop_suppressed.clone();
+                        let handler = move |res: notify::Result<notify::Event>| {
+                            let Ok(ev) = res else { return };
+                            if !matches!(
+                                ev.kind,
+                                notify::EventKind::Modify(_)
+                                    | notify::EventKind::Create(_)
+                                    | notify::EventKind::Remove(_)
+                            ) {
+                                return;
+                            }
+                            let Some(t) = tgt.lock().unwrap().clone() else { return };
+                            let hit = {
+                                let s = sup.lock().unwrap();
+                                ev.paths.iter().any(|p| {
+                                    paths_equal(p, &t) && !s.iter().any(|q| paths_equal(p, q))
+                                })
+                            };
+                            if hit {
+                                let _ = proxy.send_event(CustomEvent::SidecarChanged);
+                            }
+                        };
+                        match recommended_watcher(handler) {
+                            Ok(mut w) => match w.watch(&d, RecursiveMode::NonRecursive) {
+                                Ok(()) => sidecar_watch = Some((d, w)),
+                                Err(e) => dbg_log!("sidecar: cannot watch {:?}: {}", d, e),
+                            },
+                            Err(e) => dbg_log!("sidecar: watcher failed: {}", e),
+                        }
+                    }
+                }
+            }
+            Event::UserEvent(CustomEvent::SidecarChanged) => {
+                // The preview debounces: one external save can be several events.
+                if let Ok(wv) = webview.lock() {
+                    eval_js_fn(&wv, "__reviewOnSidecarChanged", &[]);
+                }
             }
             Event::UserEvent(CustomEvent::CaptureStart { marp, slides }) => {
                 // `--export-png`: the initial render settled. Build the capture
@@ -4280,6 +4512,31 @@ mod tests {
         assert!(path_is_under(Path::new(r"C:\Work"), root));
         assert!(!path_is_under(Path::new(r"C:\Workbench\a.png"), root));
         assert!(!path_is_under(Path::new(r"C:\other\a.png"), root));
+    }
+
+    #[test]
+    fn sidecar_path_sits_next_to_the_document_with_its_stem() {
+        assert_eq!(
+            sidecar_path_for(Path::new(r"C:\docs\report.md")),
+            Some(PathBuf::from(r"C:\docs\report.review.yaml"))
+        );
+        // Only the last extension is the stem's: `a.b.md` → `a.b.review.yaml`.
+        assert_eq!(
+            sidecar_path_for(Path::new(r"C:\docs\a.b.md")),
+            Some(PathBuf::from(r"C:\docs\a.b.review.yaml"))
+        );
+        // Japanese names pass through untouched.
+        assert_eq!(
+            sidecar_path_for(Path::new(r"C:\資料\報告.md")),
+            Some(PathBuf::from(r"C:\資料\報告.review.yaml"))
+        );
+        // An `.mdx` session's entry lives in its temp dir; the sidecar follows
+        // it there, which is what makes the repack carry it.
+        assert_eq!(
+            sidecar_path_for(Path::new(r"C:\tmp\mdx123\index.md")),
+            Some(PathBuf::from(r"C:\tmp\mdx123\index.review.yaml"))
+        );
+        assert_eq!(sidecar_path_for(Path::new(r"C:\")), None);
     }
 
     #[test]

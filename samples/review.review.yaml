@@ -1,0 +1,32 @@
+# MD Previewer review comments. Schema: status open|resolved; an agent fixes the .md, then sets status: resolved and writes reply.
+version: 1
+source: review.md
+comments:
+  - id: c-20261207-100000
+    line: 19
+    quote: 前年比 30% 増
+    prefix: '来期の売上は'
+    suffix: を見込む。新製品の投入と既存顧客の単価改善が主な要因である。
+    body: この数字の根拠（市場規模・受注残など）を一文で添えてほしい
+    author: reviewer
+    status: open
+    created: '2026-12-07T10:00:00Z'
+  - id: c-20261207-100500
+    line: 23
+    quote: 代替サプライヤーの選定
+    prefix: 主なリスクは部材の調達遅延である。
+    suffix: は第 2 四半期までに完了する。
+    body: 候補社数も書けますか？
+    author: reviewer
+    status: resolved
+    reply: 本文には書かず、別紙の調達計画で扱うことにしました。
+    created: '2026-12-07T10:05:00Z'
+  - id: c-20261207-101000
+    line: 30
+    quote: 削除された段落の一文
+    prefix: ''
+    suffix: ''
+    body: 本文が書き換わって対象の文が無くなると、このように「位置が見つからない」に並びます
+    author: reviewer
+    status: open
+    created: '2026-12-07T10:10:00Z'
