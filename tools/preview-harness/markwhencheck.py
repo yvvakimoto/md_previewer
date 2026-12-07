@@ -172,10 +172,10 @@ try:
                    evStamps: els.map(e => new Set([...e.querySelectorAll('[data-mw-ev]')].map(n => n.getAttribute('data-mw-ev'))).size) };
         }""")
         check("every top-level block is editable", [inv["editable"], inv["buttons"]], [inv["n"], inv["n"]])
-        check("views stamped", inv["views"], ["timeline", "timeline", "calendar", "timeline"])
+        check("views stamped", inv["views"], ["timeline", "timeline", "calendar", "timeline", "timeline"])
         check("view toggle names the other view", inv["viewBtn"],
-              [I18N["mw.edit.toCalendar"], I18N["mw.edit.toCalendar"], I18N["mw.edit.toTimeline"], I18N["mw.edit.toCalendar"]])
-        check("every event stamped (6 / 6 / 4 / 3)", inv["evStamps"], [6, 6, 4, 3])
+              [I18N["mw.edit.toCalendar"], I18N["mw.edit.toCalendar"], I18N["mw.edit.toTimeline"], I18N["mw.edit.toCalendar"], I18N["mw.edit.toCalendar"]])
+        check("every event stamped (6 / 6 / 4 / 3 / 2)", inv["evStamps"], [6, 6, 4, 3, 2])
         # The parser escapes a header value's leading `#` to `)`; without the fix this
         # colour fell back to the palette.
         fill = pg.evaluate("""() => document.querySelectorAll('#preview .markwhen-timeline')[3]
@@ -416,7 +416,47 @@ try:
             return { svg: (h.match(/class="mw-svg/g) || []).length, stamps: /data-mw-/.test(h),
                      button: /mw-add-button|mw-view-button|mw-btn-bar/.test(h), cls: /mw-editable/.test(h) };
         }""")
-        check("HTML export: figures kept, editing chrome gone", art, {"svg": 4, "stamps": False, "button": False, "cls": False})
+        check("HTML export: figures kept, editing chrome gone", art, {"svg": 5, "stamps": False, "button": False, "cls": False})
+
+        # ================= timeline holidays (nager.at mocked) =================
+        # Date only: the day column is tinted and its day number recoloured, but the
+        # holiday's name never reaches the timeline. Day scale only: a month-scale
+        # block (2025, so the mock has data for it) draws none, and a wider span
+        # fetches nothing at all.
+        hol_reqs = []
+        def _hol(route):
+            hol_reqs.append(route.request.url)
+            yr = route.request.url.rstrip("/").split("/")[-2]
+            body = [{"date": yr + "-05-03", "localName": "憲法記念日"},
+                    {"date": yr + "-05-05", "localName": "こどもの日"},
+                    {"date": yr + "-05-06", "localName": "振替休日"}] if yr == "2025" else []
+            route.fulfill(status=200, content_type="application/json",
+                          body=json.dumps(body, ensure_ascii=False))
+        pg.route("https://date.nager.at/**", _hol)
+        fresh(pg)
+        load_doc(pg, "```markwhen\n2025-04-28 / 2025-05-09: 連休前後 #a\n2025-05-07: 再開\n```\n\n"
+                     "```markwhen\n2025-01-01 / 2025-09-30: 半年\n```\n\n"
+                     "```markwhen\n2010-01-01 / 2020-12-31: 長期\n```\n")
+        pg.wait_for_timeout(600)
+        hol = pg.evaluate("""() => {
+            const [day, month, wide] = [...document.querySelectorAll('#preview .markwhen-timeline svg.mw-svg')];
+            const red = [...day.querySelectorAll('text')].filter(t => /^(3|5|6)$/.test(t.textContent))
+                .map(t => t.getAttribute('fill'));
+            return { dayRects: day.querySelectorAll('rect.mw-holiday').length,
+                     monthRects: month.querySelectorAll('rect.mw-holiday').length,
+                     wideRects: wide.querySelectorAll('rect.mw-holiday').length,
+                     named: /記念日|こどもの日|振替休日/.test(day.outerHTML),
+                     redLabels: red.length === 3 && red.every(f => f === red[0]) && red[0] !== day.querySelector('text').getAttribute('fill') };
+        }""")
+        check("timeline: one tinted column per holiday on the day scale only, no names", hol,
+              {"dayRects": 3, "monthRects": 0, "wideRects": 0, "named": False, "redLabels": True})
+        # (samples/markwhen.md's own day-scale block has already fetched 2025 by now,
+        # so assert what the wide block must NOT do rather than a request count.)
+        check("timeline: the 2010-2020 block fetches nothing",
+              [u for u in hol_reqs if 2009 <= int(u.rstrip("/").split("/")[-2]) <= 2021], [])
+        check("timeline: holidays fetched for the day-scale block (JP 2025)",
+              any(u.rstrip("/").endswith("/2025/JP") for u in hol_reqs), True)
+        pg.unroute("https://date.nager.at/**")
 
         check("no uncaught page errors", errors, [])
         b.close()

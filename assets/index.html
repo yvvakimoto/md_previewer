@@ -12158,7 +12158,8 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
         // applied (online/offline), so an offline→online transition re-renders.
         const __markwhenCalCache = new Map();
 
-        // Holiday support (calendar view only, online-only). Cached per
+        // Holiday support (both views, online-only; the timeline uses the date
+        // only, never the name). Cached per
         // (country, year); guarded by navigator.onLine and a hard timeout so an
         // offline / slow network degrades to "no holidays" with no error and no
         // block (the app is offline-capable by design). nager.at is free,
@@ -12349,8 +12350,21 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
         // Top to bottom: a one- or two-tier time header (year | month, or month | day),
         // one 30-unit row per item (zebra bands; a group row gets a full-width band),
         // then the legend. Each bar carries its date range as dim text beside it.
-        function __mwBuildTimeline(MW, mw, rows, events) {
+        // `holidays` = { 'YYYY-MM-DD': name } from __mwFetchHolidays (may be empty).
+        // Only the date is used here — a timeline shades the day column and tints
+        // its day number, but never prints the holiday's name.
+        function __mwDayKey(d) {
+            const p = (n) => (n < 10 ? '0' : '') + n;
+            return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+        }
+        // Holidays are drawn on the DAY scale only (raw span ≤ 70 days); a month or
+        // year scale shows none, so past this raw event span nothing is fetched.
+        // A little above 70 because the builder's span comes from MW.ranges(),
+        // which can differ slightly from the events' own min / max.
+        const __MW_TL_HOLIDAY_MAX_DAYS = 75;
+        function __mwBuildTimeline(MW, mw, rows, events, holidays) {
             const DAY = 86400000;
+            const holDays = holidays || {};
             const FS = __MW_FS;
             // Overall span — prefer the parser's computed range, fall back to events.
             let tMin = Infinity, tMax = -Infinity;
@@ -12393,9 +12407,11 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
 
             const c = darkMode
                 ? { text: '#e6edf3', group: '#e6edf3', axis: '#3d444d', grid: '#262c34', gridMajor: '#3d444d', tick: '#9198a1', date: '#9198a1', defBar: '#4493f8',
-                    band: 'rgba(110,118,129,0.10)', groupBand: 'rgba(110,118,129,0.24)', weekend: 'rgba(110,118,129,0.14)' }
+                    band: 'rgba(110,118,129,0.10)', groupBand: 'rgba(110,118,129,0.24)', weekend: 'rgba(110,118,129,0.14)',
+                    holiday: 'rgba(248,81,73,0.16)', holidayText: '#ff7b72' }
                 : { text: '#1f2328', group: '#1f2328', axis: '#d1d9e0', grid: '#eef1f4', gridMajor: '#d1d9e0', tick: '#59636e', date: '#59636e', defBar: '#0969da',
-                    band: 'rgba(175,184,193,0.13)', groupBand: 'rgba(175,184,193,0.32)', weekend: 'rgba(175,184,193,0.22)' };
+                    band: 'rgba(175,184,193,0.13)', groupBand: 'rgba(175,184,193,0.32)', weekend: 'rgba(175,184,193,0.22)',
+                    holiday: 'rgba(207,34,46,0.10)', holidayText: '#cf222e' };
             const palette = __mwPalette();
             const tagColors = new Map();
             // Resolve every bar's colour up front (same order the rows draw in, so the
@@ -12446,8 +12462,9 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                     const dow = d.getDay(), dn = d.getDate();
                     if (dn === 1 && d.getTime() > tMin) major.push({ t: d.getTime(), label: monthTitle(d) });
                     const lab = (daily || dow === 1) ? String(dn) : null; // weekly → Mondays
-                    minor.push({ t: d.getTime(), label: lab, center: daily, faint: !lab });
-                    if (dow === 0 || dow === 6) weekends.push(d.getTime());
+                    const hol = !!holDays[__mwDayKey(d)];
+                    minor.push({ t: d.getTime(), label: lab, center: daily, faint: !lab, hol });
+                    if ((dow === 0 || dow === 6) && !hol) weekends.push(d.getTime());
                     d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
                 }
                 lead = monthTitle(dFrom);
@@ -12477,6 +12494,19 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                     if (x2 > x1) s += '<rect x="' + x1.toFixed(1) + '" y="' + topAxis + '" width="' + (x2 - x1).toFixed(1) + '" height="' + (rowsBottom - topAxis) + '" fill="' + c.weekend + '"/>';
                 });
             }
+            // Holidays (online-only; date only, no name): a tinted day column, on the
+            // day scale only — on a month scale they would be hairlines that read as
+            // noise. A weekend holiday takes the holiday tint instead of the weekend
+            // one (skipped above).
+            if (scale === 'day') {
+                Object.keys(holDays).forEach(k => {
+                    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(k);
+                    if (!m) return;
+                    const t0 = new Date(+m[1], +m[2] - 1, +m[3]).getTime();
+                    const x1 = Math.max(Lw, xOf(t0)), x2 = Math.min(plotR, xOf(t0 + DAY));
+                    if (x2 > x1) s += '<rect class="mw-holiday" x="' + x1.toFixed(1) + '" y="' + topAxis + '" width="' + (x2 - x1).toFixed(1) + '" height="' + (rowsBottom - topAxis) + '" fill="' + c.holiday + '"/>';
+                });
+            }
 
             // Gridlines + header labels.
             const lowerY = twoTier ? 39 : 20;
@@ -12490,9 +12520,9 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                 if (!tk.label) return;
                 if (tk.center) {
                     const cx = x + dayW / 2;
-                    if (cx + __mwTextW(tk.label, FS.tick) / 2 <= plotR + 2) s += '<text x="' + cx.toFixed(1) + '" y="' + lowerY + '" fill="' + c.tick + '" font-size="' + FS.tick + '" text-anchor="middle">' + __mwEscape(tk.label) + '</text>';
+                    if (cx + __mwTextW(tk.label, FS.tick) / 2 <= plotR + 2) s += '<text x="' + cx.toFixed(1) + '" y="' + lowerY + '" fill="' + (tk.hol ? c.holidayText : c.tick) + '" font-size="' + FS.tick + '" text-anchor="middle">' + __mwEscape(tk.label) + '</text>';
                 } else if (x + 4 + __mwTextW(tk.label, FS.tick) <= plotR + 2) {
-                    s += '<text x="' + (x + 4).toFixed(1) + '" y="' + lowerY + '" fill="' + c.tick + '" font-size="' + FS.tick + '">' + __mwEscape(tk.label) + '</text>';
+                    s += '<text x="' + (x + 4).toFixed(1) + '" y="' + lowerY + '" fill="' + (tk.hol ? c.holidayText : c.tick) + '" font-size="' + FS.tick + '">' + __mwEscape(tk.label) + '</text>';
                 }
             });
             if (twoTier) {
@@ -12785,9 +12815,26 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                 // and baked into the SVG string — without it a language switch
                 // re-attaches the previous language's months. mermaid / abc /
                 // tikz need no such salt: none of them bake UI text.
-                const key = __diagKey(src) + '|' + uiLang;
+                // Holidays shade the day columns (online-only, like the calendar), so
+                // the key also carries the country and the online state.
+                const country = String(hdr.country || 'JP').toUpperCase().slice(0, 2);
+                const online = navigator.onLine;
+                const key = __diagKey(src) + '|' + uiLang + '|' + country + '|' + (online ? 'on' : 'off');
                 if (__diagCacheHit(__markwhenCache, key, el)) return;
-                el.innerHTML = titleHtml + __mwBuildTimeline(MW, mw, rows, events);
+                let holidays = {};
+                if (online) {
+                    let minMs = Infinity, maxMs = -Infinity;
+                    events.forEach(e => { minMs = Math.min(minMs, e.from); maxMs = Math.max(maxMs, Math.max(e.to - 1, e.from)); });
+                    if ((maxMs - minMs) / 86400000 <= __MW_TL_HOLIDAY_MAX_DAYS) {
+                        // ±31 days covers the axis padding (3% / one spare day).
+                        const y0 = new Date(minMs - 31 * 86400000).getFullYear();
+                        const y1 = new Date(maxMs + 31 * 86400000).getFullYear();
+                        const years = [];
+                        for (let y = y0; y <= y1; y++) years.push(y);
+                        holidays = await __mwFetchHolidays(country, years);
+                    }
+                }
+                el.innerHTML = titleHtml + __mwBuildTimeline(MW, mw, rows, events, holidays);
                 __diagCacheSet(__markwhenCache, key, el.innerHTML);
             } catch (error) {
                 el.innerHTML = '<div class="markwhen-error">' + t('err.prefix', { engine: 'Markwhen' }) + __mwEscape(error && error.message) + '</div>';
