@@ -1106,7 +1106,8 @@
             color: #ffa198;
         }
         /* Preview-side item editing (__mwAttachEditing). Only a top-level block in the
-           normal pipeline gets .mw-editable, so Marp / nested / exported copies keep
+           normal pipeline, or a Marp slide block renderMarp() could map back to its
+           fence (data-fence-line), gets .mw-editable, so nested / exported copies keep
            the static chrome above. The add button is a .copy-button: hover-revealed,
            hidden in print, stripped from the HTML export. */
         .markwhen-timeline.mw-editable { position: relative; }
@@ -1115,6 +1116,10 @@
         .markwhen-timeline .mw-btn-bar { position: absolute; top: 4px; right: 4px; display: flex; gap: 6px; z-index: 1; }
         .markwhen-timeline .mw-btn-bar .copy-button { position: static; top: auto; right: auto; }
         .markwhen-timeline.mw-editable:hover .mw-btn-bar .copy-button { opacity: 1; }
+        /* Marp list mode / laser: a click means "open this slide" / "point" there (__mwEditingLive). */
+        body.marp.list-mode .markwhen-timeline .mw-btn-bar, body.marp.laser-on .markwhen-timeline .mw-btn-bar { display: none; }
+        body.marp.list-mode .mw-editable [data-mw-ev], body.marp.list-mode .mw-editable [data-mw-date],
+        body.marp.list-mode .mw-editable [data-mw-grp] { cursor: inherit; }
         .mw-editable [data-mw-ev] { cursor: pointer; }
         .mw-editable rect[data-mw-ev], .mw-editable circle[data-mw-ev] { cursor: grab; }
         .mw-editable [data-mw-date] { cursor: cell; }
@@ -3765,8 +3770,6 @@
             'mw.edit.save':        { ja: '保存',             en: 'Save' },
             'mw.edit.saved':       { ja: 'markwhen を保存しました', en: 'markwhen saved' },
             'mw.edit.noChanges':   { ja: '変更はありません', en: 'No changes' },
-            'mw.edit.errMarp':     { ja: 'Marp スライド内の markwhen は編集できません',
-                                     en: "markwhen inside a Marp deck can't be edited" },
             'mw.edit.errNoFile':   { ja: 'ファイルが開かれていません', en: 'No file is currently open' },
             'mw.edit.errNested':   { ja: 'この markwhen は編集できません（引用・リスト等の中のブロックは未対応）',
                                      en: "This markwhen block can't be edited (blocks nested in a quote / list are not supported)" },
@@ -7034,6 +7037,7 @@
 
             // Strip preview-only artifacts that don't belong in a static artifact.
             previewClone.querySelectorAll('[data-line]').forEach(el => el.removeAttribute('data-line'));
+            previewClone.querySelectorAll('[data-fence-line]').forEach(el => el.removeAttribute('data-fence-line'));
             previewClone.querySelectorAll('.copy-button').forEach(el => el.remove());
             previewClone.querySelectorAll('.mw-btn-bar').forEach(el => el.remove());
             // markwhen editing chrome: the class hooks and the drag editor's SVG stamps
@@ -9324,6 +9328,31 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                     return inFence ? 'code' : 'body';
                 }
             };
+        }
+
+        // Every OPENING fence whose info string's first word is `lang`, as
+        // { line (1-based, the fence line), body (the lines up to the closing fence,
+        // LF-joined) }. Same scanner as everything else, so a fence inside the
+        // front-matter or inside another fence is never reported. Used by
+        // renderMarp() to give a slide's figure host its source line back
+        // (data-fence-line), which marp-core does not emit.
+        function __mdFenceOpenings(lines, lang) {
+            const scan = __makeMdLineScanner(lines);
+            const out = [];
+            let open = null;   // { line, lang, from } while inside a fence
+            for (let i = 0; i < lines.length; i++) {
+                if (scan.step(i) !== 'fence') continue;
+                const m = lines[i].match(MD_FENCE_RE);
+                if (!open) {
+                    open = { line: i + 1, lang: ((m && m[3]) || '').trim().split(/\s+/)[0], from: i + 1, marker: m[2][0] };
+                } else if (m[2][0] === open.marker) {
+                    // The scanner closes only on the same marker character (a ``` line
+                    // inside a ~~~ fence is content), and so must we.
+                    if (open.lang === lang) out.push({ line: open.line, body: lines.slice(open.from, i).join('\n') });
+                    open = null;
+                }
+            }
+            return out;
         }
 
         // Rewrite a markdown document line by line, front-matter- and fence-aware.
@@ -13290,18 +13319,23 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
         // two, parameterized by a descriptor: the host's source attribute, the i18n
         // prefix of its messages (`<msg>.errMarp`, `.errNoFile`, `.errNested`,
         // `.errPending`, `.errLocate`, `.errChanged`, `.errSave`, `.noChanges`,
-        // `.saved`), the host selector and the pending class. Do not write a third copy.
+        // `.saved`), the host selector, the pending class, and `marp` — whether a
+        // slide's block is editable too (it then needs the `data-fence-line` that
+        // renderMarp() stamps). Do not write a third copy.
         const __MW_FENCE = { srcAttr: 'data-markwhen-source', msg: 'mw.edit',
-                             hostSel: '.markwhen-timeline', pending: 'mw-pending' };
+                             hostSel: '.markwhen-timeline', pending: 'mw-pending', marp: true };
         const __MMD_FENCE = { srcAttr: 'data-mermaid-source', msg: 'mmd.layout',
                               hostSel: '.mermaid', pending: 'mmd-pending' };
         // Resolve a rendered block to its fence body. Refuse-first.
         function __fenceLocate(el, k) {
-            if (document.body.classList.contains('marp')) return { error: t(k.msg + '.errMarp') };
+            const marp = document.body.classList.contains('marp');
+            if (marp && !k.marp) return { error: t(k.msg + '.errMarp') };
             if (!currentFilePath) return { error: t(k.msg + '.errNoFile') };
-            if (!el || el.parentElement !== preview || !el.hasAttribute('data-line')) return { error: t(k.msg + '.errNested') };
+            const lineAttr = marp ? 'data-fence-line' : 'data-line';
+            if (!el || !el.hasAttribute(lineAttr)
+                || (marp ? !el.closest('#preview section') : el.parentElement !== preview)) return { error: t(k.msg + '.errNested') };
             if (el.classList.contains(k.pending)) return { error: t(k.msg + '.errPending') };
-            const fence = parseInt(el.getAttribute('data-line'), 10);
+            const fence = parseInt(el.getAttribute(lineAttr), 10);
             // marked's code text keeps the newline before the closing fence; the body
             // proper (what the file holds between the fences) is without it.
             const src = __diagSource(el, k.srcAttr).replace(/\n$/, '');
@@ -13312,7 +13346,7 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
             // The cross-check: the file's lines under the fence must BE the source this
             // block was rendered from. Catches a drifted data-line and an indented fence.
             if (!lines || lines.join('\n') !== src) return { error: t(k.msg + '.errLocate') };
-            return { path: currentFilePath, start: start, end: end, src: src, fence: fence };
+            return { path: currentFilePath, start: start, end: end, src: src, fence: fence, host: el };
         }
         // One write. Re-reads the span right before splicing, so an edit that raced an
         // external change (or the companion editor) is refused instead of clobbering it.
@@ -13335,7 +13369,8 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
             // from the saved text. Until it lands, currentMarkdownRaw is still the OLD text,
             // so a second edit spliced now would silently drop this one — the block is
             // marked pending and refuses until the re-render replaces it.
-            const host = preview.querySelector(':scope > ' + k.hostSel + '[data-line="' + loc.fence + '"]');
+            const host = (loc.host && loc.host.isConnected) ? loc.host
+                : preview.querySelector(':scope > ' + k.hostSel + '[data-line="' + loc.fence + '"]');
             if (host) host.classList.add(k.pending);
             showToast(t(k.msg + '.saved'));
             return true;
@@ -13360,8 +13395,11 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
         // its hover "+ item" button. Runs after renderMarkwhenCached() has written the
         // SVG — the renderer replaces the block's innerHTML, button included.
         function __mwAttachEditing() {
-            if (document.body.classList.contains('marp') || !currentFilePath) return;
-            preview.querySelectorAll(':scope > .markwhen-timeline[data-line]').forEach((el) => {
+            if (!currentFilePath) return;
+            const sel = document.body.classList.contains('marp')
+                ? 'section .markwhen-timeline[data-fence-line]'
+                : ':scope > .markwhen-timeline[data-line]';
+            preview.querySelectorAll(sel).forEach((el) => {
                 if (!el.querySelector('svg.mw-svg') || el.classList.contains('mw-editable')) return;
                 el.classList.add('mw-editable');
                 const bar = document.createElement('div');
@@ -13457,8 +13495,17 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
             }
         }
 
+        // Marp views where a click already means something else: a list-mode click
+        // opens that slide in the deck, and with the laser on the presenter is
+        // pointing, not editing. The block stays .mw-editable (the class is per
+        // render, the view is not), so every entry point asks this instead.
+        function __mwEditingLive() {
+            const b = document.body.classList;
+            return !(b.contains('marp') && (b.contains('list-mode') || b.contains('laser-on')));
+        }
+
         preview.addEventListener('pointerdown', (e) => {
-            if (e.button !== 0 || __mwDrag) return;
+            if (e.button !== 0 || __mwDrag || !__mwEditingLive()) return;
             const el = e.target.closest && e.target.closest('.markwhen-timeline.mw-editable');
             if (!el || e.target.closest('.mw-btn-bar')) return;
             const svg = el.querySelector('svg.mw-svg');
@@ -13535,8 +13582,13 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                 if (d.view === 'timeline') {
                     const t0 = parseFloat(d.svg.getAttribute('data-mw-t0')), t1 = parseFloat(d.svg.getAttribute('data-mw-t1'));
                     const pw = parseFloat(d.svg.getAttribute('data-mw-pw'));
-                    const ctm = d.svg.getScreenCTM();
-                    const scale = ctm ? ctm.a : 1;
+                    // Screen px per SVG unit from the rendered box, not getScreenCTM():
+                    // inside a Marp slide this <svg> sits in a <foreignObject> under
+                    // the slide's own viewBox scaling (+ autofit / deck zoom transforms),
+                    // which a nested SVG's screen CTM is not guaranteed to include.
+                    const vb = d.svg.viewBox && d.svg.viewBox.baseVal;
+                    const bw = d.svg.getBoundingClientRect().width;
+                    const scale = (vb && vb.width > 0 && bw > 0) ? bw / vb.width : 1;
                     const msPerUnit = (t1 - t0) / pw;
                     let days = Math.round(((e.clientX - d.x0) / scale) * msPerUnit / __MW_DAY_MS);
                     if (d.mode === 'start') days = Math.min(days, __mwDayDiff(first, last));
@@ -13617,7 +13669,7 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
         });
         preview.addEventListener('dblclick', (e) => {
             const cell = e.target.closest && e.target.closest('.markwhen-timeline.mw-editable rect[data-mw-date]');
-            if (!cell) return;
+            if (!cell || !__mwEditingLive()) return;
             const day = __mwParseDate(cell.getAttribute('data-mw-date'));
             __mwOpenAdd(cell.closest('.markwhen-timeline'), { first: day, last: day });
         });
@@ -15019,8 +15071,37 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
 
             // Render markwhen timelines in slides (memoized by source + theme).
             const marpMwEls = preview.querySelectorAll('.markwhen-timeline');
+            // Give each slide timeline its source fence line back (marp-core emits no
+            // data-line, and the pre-passes above shift lines) so __fenceLocate can
+            // edit it. Matched by BODY + occurrence among equal bodies — never by
+            // position: a fence in a footnote / quote / list is seen by one side and
+            // not the other. A host with no match stays display-only, and
+            // __fenceLocate's cross-check against the file is the last line of defence.
+            // ⚠ Not `data-line`: Marp sync keys off the slide <svg>'s data-line.
+            if (marpMwEls.length > 0) {
+                const byBody = new Map();
+                __mdFenceOpenings(__sourceMarkdown.replace(/\r/g, '').split('\n'), 'markwhen').forEach((f) => {
+                    if (!byBody.has(f.body)) byBody.set(f.body, []);
+                    byBody.get(f.body).push(f.line);
+                });
+                const bodies = Array.from(marpMwEls).map(el => __diagSource(el, 'data-markwhen-source').replace(/\n$/, ''));
+                const hostCount = new Map();
+                bodies.forEach(b => hostCount.set(b, (hostCount.get(b) || 0) + 1));
+                const seen = new Map();
+                marpMwEls.forEach((el, i) => {
+                    const body = bodies[i];
+                    const n = seen.get(body) || 0;
+                    seen.set(body, n + 1);
+                    const lines = byBody.get(body);
+                    // Equal bodies pass the cross-check whichever copy is chosen, so
+                    // the occurrence index must be trustworthy: both sides must see the
+                    // same number of copies, else none of them is editable.
+                    if (lines && lines.length === hostCount.get(body)) el.setAttribute('data-fence-line', String(lines[n]));
+                });
+            }
             if (marpMwEls.length > 0 && await awaitLib(ensureMarkwhen(), 'Markwhen', marpMwEls)) {
                 await Promise.all(Array.from(marpMwEls).map(el => renderMarkwhenCached(el)));
+                __mwAttachEditing();
             }
 
             // Link cards in slides (same bounded wait as the normal pipeline).
@@ -17635,7 +17716,7 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
 
                 // An editable markwhen block offers its item operations first.
                 const mwHost = fig && fig.spec.kind === 'markwhen' && fig.host.classList.contains('mw-editable')
-                    ? fig.host : null;
+                    && __mwEditingLive() ? fig.host : null;
                 const mwEv = mwHost ? e.target.closest('[data-mw-ev]') : null;
                 const mwIdx = mwEv ? parseInt(mwEv.getAttribute('data-mw-ev'), 10) : null;
                 const mwCell = mwHost ? e.target.closest('rect[data-mw-date]') : null;
