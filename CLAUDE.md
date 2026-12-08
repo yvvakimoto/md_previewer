@@ -72,7 +72,7 @@ README.md 「対応している記法・機能」.
 | Feature | Detail |
 |---|---|
 | GFM preview, auto-reload on external change, sidebar TOC | `preview-core.md` |
-| Diagram / figure fences: `mermaid`, `plotly`, `abc` (+ playback), `markwhen` (+ drag / dialog item editing and a timeline ⇄ calendar toggle in the preview, written back to the `.md`), `tikz`/`tikzcd`, `kataskeve`/`kataskeve3d`, `feynman`, `model3d` (3D mesh files, interactive), `csv`/`tsv`, KaTeX math, highlight.js (+ in-house Modelica grammar) | `preview-blocks.md` |
+| Diagram / figure fences: `mermaid` (ELK layout by default; right-click 「レイアウト」 writes a per-block ELK strategy / dagre override into the `.md`), `plotly`, `abc` (+ playback), `markwhen` (+ drag / dialog item editing and a timeline ⇄ calendar toggle in the preview, written back to the `.md`), `tikz`/`tikzcd`, `kataskeve`/`kataskeve3d`, `feynman`, `model3d` (3D mesh files, interactive), `csv`/`tsv`, KaTeX math, highlight.js (+ in-house Modelica grammar) | `preview-blocks.md` |
 | ` ```linkcard ` OGP link cards — host-fetched (HTTPS), disk-cached, thumbnail served from the cache, S-modal fetch toggle | `preview-blocks.md`, `rust-host.md` |
 | Footnotes, `::: center/right/left/message/vcenter/columns` fenced divs, `[text]{color=…}` inline spans, definition lists, ruby (`｜猫《ねこ》`), task lists, CJK soft-break join, CJK-friendly `**` emphasis, PDF page breaks (`\newpage` / front-matter `pagebreak: hN`) | `preview-markdown-ext.md` |
 | Copy table for PowerPoint (rich-HTML clipboard); Edit table (writes back to the `.md`) | `preview-tables.md` |
@@ -151,7 +151,9 @@ than in a detail doc, so that a missed pointer is not fatal.
    previously hand-rolled five times), `__isSentinelP` / `__unwrapSentinelRegions`,
    `buildSpanStyle`, `scanDefList`, `buildRubyHtml`, `__isTypingTarget` / `onPlainKey` /
    `onCtrlKey` / `onShortcutKey` / `bindBodyClassToggle` (the text-entry guard was retyped 12
-   times), `__createContextMenu`, `__diagKey` / `__diagCacheSet` / `__diagCacheHit`,
+   times), `__createContextMenu` (+ its `addSubmenu`), `__fenceLocate` / `__fenceCommit`
+   (a figure engine writing its own fence body back to the `.md` — markwhen editing and the
+   mermaid layout menu share it), `__diagKey` / `__diagCacheSet` / `__diagCacheHit`,
    `copyTextViaTextarea`, `__blockForLine` (source line → the block it falls in —
    the scroll sync and the cursor-block tint must never disagree),
    `toUserfileUrl` / `encodePathForUserfile`,
@@ -359,6 +361,7 @@ nineteen that are checked (or partly checked) can rely on the harness rememberin
 | preview table edit mode | `python tools/preview-harness/tablecheck.py` + `node tools/preview-harness/table-model.test.cjs` |
 | review comments, the health check, `savesidecar:` / `--check` | `python tools/preview-harness/reviewcheck.py` + `cargo test sidecar` (the sidecar watcher and `--check` exit codes need the real exe) |
 | markwhen item editing — the `data-mw-*` stamps in `__mwBuildTimeline` / `__mwBuildCalendar`, `__mwFlatten`'s `idx`, the `__mw*` edit model, `__mwLocate` / `__mwCommit`, `#mw-edit-modal` | `python tools/preview-harness/markwhencheck.py` + `node tools/preview-harness/markwhen-edit.test.cjs` |
+| the mermaid layout menu — `__mermaidLayoutOf` / `__mermaidSetLayout`, `__mermaidMenuLayout`, `addSubmenu`; the shared `__fenceLocate` / `__fenceCommit` (also run the markwhen pair); `mermaidBaseConfig()`'s `layout` | `python tools/preview-harness/mermaidlayoutcheck.py` + `node tools/preview-harness/mermaid-layout.test.cjs` |
 | task-list checkboxes, `applyTaskLists()`, `__isTypingTarget()` | `python tools/preview-harness/taskcheck.py` (+ `keycheck.py` for the focus case, `flickercheck.py` for the echo skip) |
 | `renderMarp()`'s rebuild — anything before its first `await`, the height / scroll hold, the plotly carry-over, `loadFileFromRust()`'s reload path | `python tools/preview-harness/flickercheck.py` (the only check that sees intermediate frames: a deck frame with no `.active` slide is the black flash) |
 | tikz / tikzcd — the `__tikzJpPreamble()` TeX macros, `__tikzFillJpText` / `__tikzAdoptJpFill`, `renderTikzCached` | `python tools/preview-harness/tikzcheck.py` (the ONLY check that can see tikz: `domdump.py` collapses the `<svg>`, and `shoot.py` counts a `.tikz-error` as settled) |

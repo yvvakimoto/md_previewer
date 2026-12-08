@@ -494,6 +494,27 @@
             color: #ffffff;
         }
 
+        /* A submenu (addSubmenu): the panel is a sibling of its row inside the
+           fixed menu, so the menu's outside-click test (menu.contains) needs nothing
+           new; `top` is set from the row on open. Opens right; `.flip` opens it left
+           when the right edge would leave the window. */
+        .app-context-menu .app-menu-item.has-sub { position: relative; padding-right: 26px; }
+        .app-context-menu .app-menu-item.has-sub::after {
+            content: '\25B8'; position: absolute; right: 9px; top: 6px; opacity: 0.7;
+        }
+        .app-context-menu .app-menu-sub {
+            display: none; position: absolute; left: 100%; top: 0; min-width: 150px;
+            padding: 4px; background: #ffffff; border: 1px solid #d1d5da; border-radius: 6px;
+            box-shadow: 0 4px 16px rgba(27, 31, 35, 0.18); cursor: default;
+        }
+        .app-context-menu .app-menu-sub.open { display: block; }
+        .app-context-menu .app-menu-sub.flip { left: auto; right: 100%; }
+        /* A radio-style row: a fixed check column, ticked on the current choice. */
+        .app-context-menu .app-menu-item.checkable::before {
+            content: ''; display: inline-block; width: 1.3em;
+        }
+        .app-context-menu .app-menu-item.checkable.checked::before { content: '\2713'; }
+
         /* Coloured element chrome (blockquote / table / link / hr) is scoped off
            Marp like the code rules above: at ID specificity these would replace a
            slide theme's own link colour, table-header fill and quote rule. */
@@ -1104,6 +1125,7 @@
         body.dark-mode .mw-editable rect.mw-hl { fill: rgba(68, 147, 248, 0.30) !important; }
         .mw-editable .mw-ghost { opacity: 0.45; }
         .markwhen-timeline.mw-pending { opacity: 0.7; }
+        .mermaid.mmd-pending { opacity: 0.7; }
         .mw-drag-tip {
             position: fixed;
             z-index: 10002;
@@ -1995,6 +2017,12 @@
         body.dark-mode .app-context-menu .app-menu-item.copied {
             background: #238636;
             color: #ffffff;
+        }
+
+        body.dark-mode .app-context-menu .app-menu-sub {
+            background: #21262d;
+            border-color: #30363d;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
         }
 
         body.dark-mode #toc-sidebar {
@@ -3640,6 +3668,26 @@
             'menu.copyPng':        { ja: 'PNG としてコピー', en: 'Copy as PNG' },
             'menu.saveAllFigures': { ja: 'すべての図を保存…', en: 'Save all figures…' },
             'menu.openInspector':  { ja: 'インスペクタで開く…', en: 'Open in inspector…' },
+            'menu.mmdLayout':        { ja: 'レイアウト',          en: 'Layout' },
+            'menu.mmdLayoutDefault': { ja: 'ELK（既定）',         en: 'ELK (default)' },
+            'menu.mmdLayoutElk':     { ja: 'ELK・配置: {s}',      en: 'ELK, placement: {s}' },
+            'menu.mmdLayoutDagre':   { ja: 'dagre（従来）',       en: 'dagre (classic)' },
+            'mmd.layout.saved':      { ja: 'Mermaid のレイアウトを保存しました', en: 'Mermaid layout saved' },
+            'mmd.layout.noChanges':  { ja: '変更はありません', en: 'No changes' },
+            'mmd.layout.errMarp':    { ja: 'Marp スライド内の Mermaid はレイアウトを変更できません',
+                                       en: "Mermaid inside a Marp deck can't have its layout changed" },
+            'mmd.layout.errNoFile':  { ja: 'ファイルが開かれていません', en: 'No file is currently open' },
+            'mmd.layout.errNested':  { ja: 'この Mermaid はレイアウトを変更できません（引用・リスト等の中のブロックは未対応）',
+                                       en: "This Mermaid block's layout can't be changed (blocks nested in a quote / list are not supported)" },
+            'mmd.layout.errLocate':  { ja: 'Mermaid のソースと表示が一致しません',
+                                       en: "Mermaid source and rendering don't match" },
+            'mmd.layout.errChanged': { ja: 'Mermaid が他で変更されたため保存を中止しました',
+                                       en: 'The Mermaid block changed elsewhere — not saved' },
+            'mmd.layout.errPending': { ja: '保存中です。反映を待ってから操作してください',
+                                       en: 'Still saving — try again once the update lands' },
+            'mmd.layout.errSave':    { ja: 'Mermaid の保存に失敗しました', en: 'Failed to save the Mermaid block' },
+            'mmd.layout.errUnsupported': { ja: 'この図の front matter は自動で書き換えられません（%%{init}%% でのレイアウト指定、{…} 形式の config など）。手で編集してください',
+                                           en: "This diagram's front matter can't be rewritten automatically (layout set in %%{init}%%, a {…}-style config, …). Edit it by hand" },
             'menu.historyBack':    { ja: '戻る',         en: 'Back' },
             'menu.historyForward': { ja: '進む',         en: 'Forward' },
             'fn.backToRef':        { ja: '参照元に戻る', en: 'Back to reference' },
@@ -5479,18 +5527,18 @@
                 securityLevel: 'loose',
                 fontFamily: MERMAID_FONT_STACK,
                 themeCSS: MERMAID_THEME_CSS,
-                // mermaid 12 made ELK the default layout engine and 'neo' the default
-                // appearance. Both are pinned back to the classic dagre look here, so a
-                // mermaid bump cannot silently re-lay-out and recolour every diagram in
-                // every sample, doc screenshot and export. A single diagram opts back in
-                // with mermaid's own front-matter block, which parseMermaidScale passes
-                // through untouched (verified: `layout: elk` switches the edge router,
-                // `look: handDrawn` brings in rough.js):
+                // ELK is the default layout engine (mermaid 12's own default too —
+                // stated explicitly so a bump that moves it cannot silently re-lay-out
+                // every diagram). 'neo' became mermaid 12's default appearance; the
+                // classic look is pinned instead. A single diagram overrides either
+                // with mermaid's own front-matter block, which parseMermaidScale
+                // passes through untouched — and which the figure's right-click
+                // 「レイアウト」 submenu writes (__mermaidSetLayout):
                 //     ---
                 //     config:
-                //       layout: elk
+                //       layout: dagre          # or elk + elk.nodePlacementStrategy
                 //     ---
-                layout: 'dagre',
+                layout: 'elk',
                 look: 'classic',
             }, MERMAID_LAYOUT);
         }
@@ -6990,7 +7038,7 @@
             previewClone.querySelectorAll('.mw-btn-bar').forEach(el => el.remove());
             // markwhen editing chrome: the class hooks and the drag editor's SVG stamps
             // (data-mw-*) mean nothing in a static artifact.
-            previewClone.querySelectorAll('.mw-editable, .mw-pending').forEach(el => el.classList.remove('mw-editable', 'mw-pending'));
+            previewClone.querySelectorAll('.mw-editable, .mw-pending, .mmd-pending').forEach(el => el.classList.remove('mw-editable', 'mw-pending', 'mmd-pending'));
             previewClone.querySelectorAll('.markwhen-timeline svg, .markwhen-timeline svg *').forEach(el => {
                 Array.from(el.attributes).forEach(a => { if (a.name.indexOf('data-mw-') === 0) el.removeAttribute(a.name); });
             });
@@ -11248,6 +11296,163 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
             });
         }
 
+        // ---- mermaid layout model (pure) ----
+        // The figure menu's 「レイアウト」 submenu writes the choice into the block's
+        // own mermaid front matter (`config: layout:` + `config: elk:
+        // nodePlacementStrategy:`), so the HTML / PDF export, the inspector and the
+        // companion editor all follow it. Only those two keys are touched: every
+        // other line of the front matter keeps its bytes. No DOM, no globals:
+        // extracted and run under plain node by
+        // tools/preview-harness/mermaid-layout.test.cjs.
+        // A choice is 'default' (no keys — ELK with mermaid's own placement),
+        // 'dagre', or 'elk:<STRATEGY>'. The strategy names are ELK identifiers,
+        // data rather than labels — never translate them.
+        const __MMD_ELK_STRATEGIES = ['BRANDES_KOEPF', 'NETWORK_SIMPLEX', 'LINEAR_SEGMENTS', 'SIMPLE'];
+        const __MMD_LAYOUT_CHOICES = ['default'].concat(
+            __MMD_ELK_STRATEGIES.map(function (s) { return 'elk:' + s; }), ['dagre']);
+        function __mmdIndent(l) { return l.length - l.replace(/^ +/, '').length; }
+        function __mmdIsNote(l) { return /^\s*(#.*)?$/.test(l); }
+        function __mmdScalar(v) {
+            return v.replace(/\s+#.*$/, '').trim().replace(/^(['"])(.*)\1$/, '$2');
+        }
+        // Split a block of lines into entries keyed at exactly `ind` spaces. Blank
+        // and comment lines ride with the entry above them (or a leading null-key
+        // entry). Returns null for a line shallower than `ind` that is not a note.
+        function __mmdEntries(lines, ind) {
+            const out = [];
+            for (const l of lines) {
+                const m = !__mmdIsNote(l) && __mmdIndent(l) === ind
+                    ? l.match(/^ *([A-Za-z_$][\w$.-]*)\s*:(.*)$/) : null;
+                if (m) { out.push({ key: m[1], rest: m[2], lines: [l] }); continue; }
+                if (!__mmdIsNote(l) && __mmdIndent(l) <= ind) return null;
+                if (!out.length) out.push({ key: null, rest: '', lines: [] });
+                out[out.length - 1].lines.push(l);
+            }
+            return out;
+        }
+        // Locate the front matter and its `config:` block. null = a shape this
+        // model will not rewrite (unclosed front matter, flow-style `config: {…}`,
+        // an `%%{init}%%` directive that sets the layout — it would win anyway).
+        function __mmdParse(src) {
+            if ((src.match(/%%\{[\s\S]*?\}%%/g) || []).some(function (d) { return /\blayout\b/.test(d); })) return null;
+            const lines = src.split('\n');
+            let i = 0;
+            while (i < lines.length && (lines[i].trim() === '' || /^scale:\s*[\d.]+\s*$/.test(lines[i].trim()))) i++;
+            const doc = { lines: lines, at: i, fm: null };
+            if (i >= lines.length || lines[i].trim() !== '---') return doc;
+            let j = i + 1;
+            while (j < lines.length && lines[j].trim() !== '---') j++;
+            if (j >= lines.length) return null;
+            const fm = lines.slice(i + 1, j);
+            doc.fm = { open: i, close: j, lines: fm, cfg: null };
+            const top = __mmdEntries(fm, 0);
+            if (!top) return null;
+            const cfg = top.find(function (e) { return e.key === 'config'; });
+            if (!cfg) { doc.fm.top = top; return doc; }
+            if (!__mmdIsNote(cfg.rest)) return null;
+            const body = cfg.lines.slice(1);
+            const first = body.find(function (l) { return !__mmdIsNote(l); });
+            const ci = first ? __mmdIndent(first) : 2;
+            const kids = __mmdEntries(body, ci);
+            if (!kids) return null;
+            const elk = kids.find(function (e) { return e.key === 'elk'; });
+            let ei = ci * 2, elkKids = null;
+            if (elk) {
+                if (!__mmdIsNote(elk.rest)) return null;
+                const eb = elk.lines.slice(1);
+                const ef = eb.find(function (l) { return !__mmdIsNote(l); });
+                if (ef) ei = __mmdIndent(ef);
+                elkKids = __mmdEntries(eb, ei);
+                if (!elkKids) return null;
+            }
+            doc.fm.top = top;
+            doc.fm.cfg = { entry: cfg, ci: ci, kids: kids, elk: elk, ei: ei, elkKids: elkKids };
+            return doc;
+        }
+        // The block's current choice; an unrecognised value comes back as is
+        // ('other:<layout>' / 'elk:<strategy>'), so no menu row is ticked.
+        function __mermaidLayoutOf(src) {
+            const doc = __mmdParse(src);
+            if (!doc) return null;
+            const c = doc.fm && doc.fm.cfg;
+            if (!c) return 'default';
+            const lay = c.kids.find(function (e) { return e.key === 'layout'; });
+            const str = c.elkKids && c.elkKids.find(function (e) { return e.key === 'nodePlacementStrategy'; });
+            const layout = lay ? __mmdScalar(lay.rest) : 'elk';
+            if (layout !== 'elk') return layout === 'dagre' ? 'dagre' : 'other:' + layout;
+            return str ? 'elk:' + __mmdScalar(str.rest) : 'default';
+        }
+        // The source with `choice` written in, or null when refused.
+        function __mermaidSetLayout(src, choice) {
+            if (__MMD_LAYOUT_CHOICES.indexOf(choice) < 0) return null;
+            const doc = __mmdParse(src);
+            if (!doc) return null;
+            const layout = choice === 'default' ? null : choice === 'dagre' ? 'dagre' : 'elk';
+            const strategy = choice.indexOf('elk:') === 0 ? choice.slice(4) : null;
+            const lines = doc.lines;
+            if (!doc.fm) {
+                if (!layout) return src;
+                const add = ['---', 'config:', '  layout: ' + layout];
+                if (strategy) add.push('  elk:', '    nodePlacementStrategy: ' + strategy);
+                add.push('---');
+                return lines.slice(0, doc.at).concat(add, lines.slice(doc.at)).join('\n');
+            }
+            const fm = doc.fm;
+            let top = fm.top;
+            let c = fm.cfg;
+            if (!c) {
+                if (!layout) return src;
+                const entry = { key: 'config', rest: '', lines: ['config:'] };
+                top = top.concat([entry]);
+                c = { entry: entry, ci: 2, kids: [], elk: null, ei: 4, elkKids: null };
+            }
+            const pad = function (n) { return ' '.repeat(n); };
+            // layout: replaced in place, else first under config:.
+            let kids = c.kids.slice();
+            const li = kids.findIndex(function (e) { return e.key === 'layout'; });
+            const keep = li >= 0 ? kids[li].lines.slice(1) : [];
+            if (li >= 0) kids.splice(li, 1);
+            if (layout) {
+                const e = { key: 'layout', rest: ' ' + layout, lines: [pad(c.ci) + 'layout: ' + layout].concat(keep) };
+                const lead = kids.length && kids[0].key === null ? 1 : 0;
+                kids.splice(li >= 0 ? li : lead, 0, e);
+            }
+            // elk: nodePlacementStrategy — replaced in place inside an elk: block,
+            // else a new elk: block right after layout:.
+            let elkKids = (c.elkKids || []).slice();
+            const si = elkKids.findIndex(function (e) { return e.key === 'nodePlacementStrategy'; });
+            if (si >= 0) elkKids.splice(si, 1);
+            if (strategy) {
+                elkKids.splice(si >= 0 ? si : elkKids.length, 0,
+                    { key: 'nodePlacementStrategy', rest: '', lines: [pad(c.ei) + 'nodePlacementStrategy: ' + strategy] });
+            }
+            const hasKey = function (es) { return es.some(function (e) { return e.key !== null; }); };
+            const ek = kids.findIndex(function (e) { return e.key === 'elk'; });
+            if (hasKey(elkKids)) {
+                const elkLine = ek >= 0 ? kids[ek].lines[0] : pad(c.ci) + 'elk:';
+                const elkEntry = { key: 'elk', rest: '', lines: [elkLine].concat(
+                    [].concat.apply([], elkKids.map(function (e) { return e.lines; }))) };
+                if (ek >= 0) kids[ek] = elkEntry;
+                else kids.splice(kids.findIndex(function (e) { return e.key === 'layout'; }) + 1, 0, elkEntry);
+            } else if (ek >= 0) {
+                kids.splice(ek, 1);
+            }
+            const flat = function (es) { return [].concat.apply([], es.map(function (e) { return e.lines; })); };
+            if (hasKey(kids)) {
+                const cfgEntry = { key: 'config', rest: '', lines: [c.entry.lines[0]].concat(flat(kids)) };
+                top = top.map(function (e) { return e === c.entry ? cfgEntry : e; });
+            } else {
+                top = top.filter(function (e) { return e !== c.entry; });
+            }
+            const fmLines = flat(top);
+            const head = lines.slice(0, fm.open);
+            const tail = lines.slice(fm.close + 1);
+            // Removed only when nothing at all is left — an author's comment keeps it.
+            if (fmLines.every(function (l) { return l.trim() === ''; })) return head.concat(tail).join('\n');
+            return head.concat([lines[fm.open]], fmLines, [lines[fm.close]], tail).join('\n');
+        }
+        // ---- end mermaid layout model ----
+
         // Render every .mermaid element under `root`, reusing cached SVG when the
         // source (+ theme) is unchanged. mermaid.render needs a unique id, but
         // that path only runs on a cache miss where el.id is already per-render
@@ -11320,6 +11525,30 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
             __inspTarget = info;
             window.ipc.postMessage('openinspector:' + JSON.stringify(__inspectorPayload('open', info)));
         }
+        // ----- Mermaid figure menu: 「レイアウト ▸」 ---------------------------------
+        // Writes the block's front matter through the pure model
+        // (__mermaidSetLayout) and the shared fence-body commit — the same one
+        // savefile: the markwhen view toggle makes. Offered only where that commit
+        // can succeed (normal pipeline, an open file, a top-level block): the same
+        // gate as markwhen's .mw-editable, so the row never promises a refusal.
+        function __mermaidMenuLayout(host) {
+            if (!window.ipc || !currentFilePath || document.body.classList.contains('marp')) return undefined;
+            if (!host || host.parentElement !== preview || !host.hasAttribute('data-line')) return undefined;
+            return __mermaidLayoutOf(__diagSource(host, 'data-mermaid-source').replace(/\n$/, ''));
+        }
+        function __mmdLayoutLabel(choice) {
+            if (choice === 'default') return t('menu.mmdLayoutDefault');
+            if (choice === 'dagre') return t('menu.mmdLayoutDagre');
+            return t('menu.mmdLayoutElk', { s: choice.slice(4) });
+        }
+        function __mermaidApplyLayout(host, choice) {
+            const loc = __fenceLocate(host, __MMD_FENCE);
+            if (loc.error) { showToast(loc.error); return; }
+            const next = __mermaidSetLayout(loc.src, choice);
+            if (next == null) { showToast(t('mmd.layout.errUnsupported')); return; }
+            __fenceCommit(loc, next, __MMD_FENCE);
+        }
+
         // Re-locate the followed block after a render. Same block count → same
         // ordinal (the common case: typing inside it). Otherwise blocks were
         // added or removed, so take the one nearest the old source line, with
@@ -13052,25 +13281,65 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
         // the source text it was opened on and re-validates them against the file on
         // save (optimistic concurrency), never the DOM.
 
+        // ---- shared fence-body rewrite (markwhen editing, mermaid layout menu) ----
+        // A figure engine that writes its own block back to the .md goes through these
+        // two, parameterized by a descriptor: the host's source attribute, the i18n
+        // prefix of its messages (`<msg>.errMarp`, `.errNoFile`, `.errNested`,
+        // `.errPending`, `.errLocate`, `.errChanged`, `.errSave`, `.noChanges`,
+        // `.saved`), the host selector and the pending class. Do not write a third copy.
+        const __MW_FENCE = { srcAttr: 'data-markwhen-source', msg: 'mw.edit',
+                             hostSel: '.markwhen-timeline', pending: 'mw-pending' };
+        const __MMD_FENCE = { srcAttr: 'data-mermaid-source', msg: 'mmd.layout',
+                              hostSel: '.mermaid', pending: 'mmd-pending' };
         // Resolve a rendered block to its fence body. Refuse-first.
-        function __mwLocate(el) {
-            if (document.body.classList.contains('marp')) return { error: t('mw.edit.errMarp') };
-            if (!currentFilePath) return { error: t('mw.edit.errNoFile') };
-            if (!el || el.parentElement !== preview || !el.hasAttribute('data-line')) return { error: t('mw.edit.errNested') };
-            if (el.classList.contains('mw-pending')) return { error: t('mw.edit.errPending') };
+        function __fenceLocate(el, k) {
+            if (document.body.classList.contains('marp')) return { error: t(k.msg + '.errMarp') };
+            if (!currentFilePath) return { error: t(k.msg + '.errNoFile') };
+            if (!el || el.parentElement !== preview || !el.hasAttribute('data-line')) return { error: t(k.msg + '.errNested') };
+            if (el.classList.contains(k.pending)) return { error: t(k.msg + '.errPending') };
             const fence = parseInt(el.getAttribute('data-line'), 10);
             // marked's code text keeps the newline before the closing fence; the body
             // proper (what the file holds between the fences) is without it.
-            const src = __diagSource(el, 'data-markwhen-source').replace(/\n$/, '');
-            if (!Number.isFinite(fence) || !src) return { error: t('mw.edit.errLocate') };
+            const src = __diagSource(el, k.srcAttr).replace(/\n$/, '');
+            if (!Number.isFinite(fence) || !src) return { error: t(k.msg + '.errLocate') };
             const start = fence + 1;
             const end = fence + src.split('\n').length;
             const lines = tblReadLines(currentMarkdownRaw, start, end);
             // The cross-check: the file's lines under the fence must BE the source this
             // block was rendered from. Catches a drifted data-line and an indented fence.
-            if (!lines || lines.join('\n') !== src) return { error: t('mw.edit.errLocate') };
+            if (!lines || lines.join('\n') !== src) return { error: t(k.msg + '.errLocate') };
             return { path: currentFilePath, start: start, end: end, src: src, fence: fence };
         }
+        // One write. Re-reads the span right before splicing, so an edit that raced an
+        // external change (or the companion editor) is refused instead of clobbering it.
+        function __fenceCommit(loc, newSrc, k) {
+            if (newSrc == null) { showToast(t(k.msg + '.errSave')); return false; }
+            if (newSrc === loc.src) { showToast(t(k.msg + '.noChanges')); return false; }
+            if (loc.path !== currentFilePath) { showToast(t(k.msg + '.errChanged')); return false; }
+            const now = tblReadLines(currentMarkdownRaw, loc.start, loc.end);
+            if (!now || now.join('\n') !== loc.src) { showToast(t(k.msg + '.errChanged')); return false; }
+            const next = tblReplaceLines(currentMarkdownRaw, loc.start, loc.end, newSrc.split('\n'));
+            if (next == null || next === currentMarkdownRaw) { showToast(t(k.msg + '.errSave')); return false; }
+            try {
+                window.ipc.postMessage('savefile:' + JSON.stringify({ path: loc.path, content: next }));
+            } catch (e) {
+                console.warn('__fenceCommit: postMessage failed', e);
+                showToast(t(k.msg + '.errSave'));
+                return false;
+            }
+            // The round trip (savefile: → EditorSavedContent → loadFileFromRust) re-renders
+            // from the saved text. Until it lands, currentMarkdownRaw is still the OLD text,
+            // so a second edit spliced now would silently drop this one — the block is
+            // marked pending and refuses until the re-render replaces it.
+            const host = preview.querySelector(':scope > ' + k.hostSel + '[data-line="' + loc.fence + '"]');
+            if (host) host.classList.add(k.pending);
+            showToast(t(k.msg + '.saved'));
+            return true;
+        }
+        // ---- end shared fence-body rewrite ----
+
+        function __mwLocate(el) { return __fenceLocate(el, __MW_FENCE); }
+        function __mwCommit(loc, newSrc) { return __fenceCommit(loc, newSrc, __MW_FENCE); }
 
         // Parse a located body into what the editor needs. Same flatten as the renderer,
         // so `rows`' idx matches the `data-mw-ev` stamps in the SVG on screen.
@@ -13081,37 +13350,6 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
             if (!mw || !mw.events) return null;
             const rows = __mwFlatten(MW, mw.events);
             return { MW: MW, mw: mw, rows: rows, events: rows.filter((r) => r.type === 'event') };
-        }
-
-        function __mwHostAt(fence) {
-            return preview.querySelector(':scope > .markwhen-timeline[data-line="' + fence + '"]');
-        }
-
-        // One write. Re-reads the span right before splicing, so an edit that raced an
-        // external change (or the companion editor) is refused instead of clobbering it.
-        function __mwCommit(loc, newSrc) {
-            if (newSrc == null) { showToast(t('mw.edit.errSave')); return false; }
-            if (newSrc === loc.src) { showToast(t('mw.edit.noChanges')); return false; }
-            if (loc.path !== currentFilePath) { showToast(t('mw.edit.errChanged')); return false; }
-            const now = tblReadLines(currentMarkdownRaw, loc.start, loc.end);
-            if (!now || now.join('\n') !== loc.src) { showToast(t('mw.edit.errChanged')); return false; }
-            const next = tblReplaceLines(currentMarkdownRaw, loc.start, loc.end, newSrc.split('\n'));
-            if (next == null || next === currentMarkdownRaw) { showToast(t('mw.edit.errSave')); return false; }
-            try {
-                window.ipc.postMessage('savefile:' + JSON.stringify({ path: loc.path, content: next }));
-            } catch (e) {
-                console.warn('__mwCommit: postMessage failed', e);
-                showToast(t('mw.edit.errSave'));
-                return false;
-            }
-            // The round trip (savefile: → EditorSavedContent → loadFileFromRust) re-renders
-            // from the saved text. Until it lands, currentMarkdownRaw is still the OLD text,
-            // so a second edit spliced now would silently drop this one — the block is
-            // marked pending and refuses until the re-render replaces it.
-            const host = __mwHostAt(loc.fence);
-            if (host) host.classList.add('mw-pending');
-            showToast(t('mw.edit.saved'));
-            return true;
         }
 
         // Post-render pass (normal pipeline only): mark editable blocks and give each
@@ -16042,11 +16280,21 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
             const cancelFlash = () => { if (flashTimer) { clearTimeout(flashTimer); flashTimer = 0; } };
             const hide = () => { cancelFlash(); menu.style.display = 'none'; menu.innerHTML = ''; };
 
-            const addItem = (label, onClick, opts) => {
+            // Hovering a top-level row closes any open submenu but its own.
+            const closeSubs = (except) => {
+                menu.querySelectorAll('.app-menu-sub.open').forEach((s) => { if (s !== except) s.classList.remove('open'); });
+            };
+            // opts.checked (true / false) makes a radio-style row with a tick column.
+            const makeItem = (parent, label, onClick, opts) => {
                 const disabled = !!(opts && opts.disabled);
                 const item = document.createElement('div');
                 item.className = 'app-menu-item' + (disabled ? ' disabled' : '');
+                if (opts && typeof opts.checked === 'boolean') {
+                    item.classList.add('checkable');
+                    if (opts.checked) item.classList.add('checked');
+                }
                 item.textContent = label;
+                if (parent === menu) item.addEventListener('mouseenter', () => closeSubs(null));
                 if (!disabled) {
                     item.addEventListener('click', (ev) => {
                         ev.stopPropagation();
@@ -16062,7 +16310,38 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                         }
                     });
                 }
+                parent.appendChild(item);
+            };
+            const addItem = (label, onClick, opts) => makeItem(menu, label, onClick, opts);
+            // A row that opens a panel of its own rows: `build(addSubItem)` fills it,
+            // addSubItem taking addItem's arguments. Opens on hover or click (the
+            // row itself does nothing else), right of the menu unless that leaves
+            // the window.
+            const addSubmenu = (label, build) => {
+                const item = document.createElement('div');
+                item.className = 'app-menu-item has-sub';
+                item.textContent = label;
+                // The panel is the row's SIBLING inside `menu` (still inside it, so
+                // the outside-click test holds), not its child: a child would put every
+                // submenu label into the row's textContent.
+                const sub = document.createElement('div');
+                sub.className = 'app-menu-sub';
+                build((l, fn, o) => makeItem(sub, l, fn, o));
+                const open = () => {
+                    closeSubs(sub);
+                    sub.classList.remove('flip');
+                    sub.style.top = (item.offsetTop - 5) + 'px';
+                    sub.classList.add('open');
+                    const r = sub.getBoundingClientRect();
+                    const margin = 4;
+                    if (r.right > window.innerWidth - margin) sub.classList.add('flip');
+                    const over = r.bottom - (window.innerHeight - margin);
+                    if (over > 0) sub.style.top = (item.offsetTop - 5 - over) + 'px';
+                };
+                item.addEventListener('mouseenter', open);
+                item.addEventListener('click', (ev) => { ev.stopPropagation(); open(); });
                 menu.appendChild(item);
+                menu.appendChild(sub);
             };
 
             const show = (e, build) => {
@@ -16088,7 +16367,7 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
             document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
             window.addEventListener('scroll', hide, true);
 
-            return { addItem, show, hide };
+            return { addItem, addSubmenu, show, hide };
         }
 
         // ===== Save a rendered figure (right-click) ==================================
@@ -17296,7 +17575,7 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
         function setupPreviewContextMenu() {
             if (__previewMenuWired) return;
             __previewMenuWired = true;
-            const { addItem, show, hide } = __createContextMenu();
+            const { addItem, addSubmenu, show, hide } = __createContextMenu();
 
             // A copy item: `value` null/empty → disabled; on click, flash the result.
             const addCopyItem = (label, value) => addItem(label, () => {
@@ -17357,6 +17636,9 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                 const mwIdx = mwEv ? parseInt(mwEv.getAttribute('data-mw-ev'), 10) : null;
                 const mwCell = mwHost ? e.target.closest('rect[data-mw-date]') : null;
                 const mwGrp = mwHost ? e.target.closest('[data-mw-grp]') : null;
+                // A mermaid block that can be written back: its current layout choice
+                // (null = a front matter the model will not rewrite); undefined = no submenu.
+                const mmdLayout = fig && fig.spec.kind === 'mermaid' ? __mermaidMenuLayout(fig.host) : undefined;
 
                 show(e, () => {
                     if (k) {
@@ -17383,6 +17665,14 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                     if (fig) {
                         if (fig.spec.kind === 'mermaid' && window.ipc) {
                             addItem(t('menu.openInspector'), () => { __openMermaidInspector(fig.host); });
+                            if (mmdLayout !== undefined) {
+                                addSubmenu(t('menu.mmdLayout'), (addSub) => {
+                                    __MMD_LAYOUT_CHOICES.forEach((c) => {
+                                        addSub(__mmdLayoutLabel(c), () => { __mermaidApplyLayout(fig.host, c); },
+                                               { checked: c === mmdLayout });
+                                    });
+                                });
+                            }
                         }
                         // A canvas figure has no vector form to offer.
                         if (!fig.canvas) addItem(t('menu.saveSvg'), () => { __figureSave(fig, 'svg'); });
