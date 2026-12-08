@@ -8302,7 +8302,11 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                 acceptNode(node) {
                     if (node.nodeValue.indexOf('\n') < 0) return NodeFilter.FILTER_REJECT;
                     const el = node.parentElement;
-                    if (el && el.closest('pre, code, script, style, textarea, svg, .katex'))
+                    // `.mermaid`: the one fence whose SOURCE rides as the div's text
+                    // (every other engine stashes it in a data-*-source attribute), and
+                    // mermaid renders it only after this synchronous pass — joining here
+                    // fed mermaid `待機待機 --> 実行中` and a parse error.
+                    if (el && el.closest('pre, code, script, style, textarea, svg, .katex, .mermaid'))
                         return NodeFilter.FILTER_REJECT;
                     return NodeFilter.FILTER_ACCEPT;
                 }
