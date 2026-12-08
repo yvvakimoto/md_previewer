@@ -72,7 +72,7 @@ README.md 「対応している記法・機能」.
 | Feature | Detail |
 |---|---|
 | GFM preview, auto-reload on external change, sidebar TOC | `preview-core.md` |
-| Diagram / figure fences: `mermaid` (ELK layout by default; right-click 「レイアウト」 writes a per-block ELK strategy / dagre override into the `.md`), `plotly`, `abc` (+ playback), `markwhen` (+ drag / dialog item editing and a timeline ⇄ calendar toggle in the preview — Marp slides included — written back to the `.md`), `tikz`/`tikzcd`, `kataskeve`/`kataskeve3d`, `feynman`, `model3d` (3D mesh files, interactive), `csv`/`tsv`, KaTeX math, highlight.js (+ in-house Modelica grammar) | `preview-blocks.md` |
+| Diagram / figure fences: `mermaid` (ELK layout by default; right-click 「レイアウト」 writes a per-block ELK strategy / dagre override into the `.md`), `plotly`, `abc` (+ playback), `markwhen` (+ drag / dialog item editing and a timeline ⇄ calendar toggle in the preview — Marp slides included — written back to the `.md`), `tikz`/`tikzcd`, `kataskeve`/`kataskeve3d`, `feynman`, `model3d` (3D mesh files, interactive), `csv`/`tsv`, KaTeX math, highlight.js (+ in-house Modelica / Lean 4 grammars) | `preview-blocks.md` |
 | ` ```linkcard ` OGP link cards — host-fetched (HTTPS), disk-cached, thumbnail served from the cache, S-modal fetch toggle | `preview-blocks.md`, `rust-host.md` |
 | Footnotes, `::: center/right/left/message/vcenter/columns` fenced divs, `[text]{color=…}` inline spans, definition lists, ruby (`｜猫《ねこ》`), task lists, CJK soft-break join, CJK-friendly `**` emphasis, PDF page breaks (`\newpage` / front-matter `pagebreak: hN`) | `preview-markdown-ext.md` |
 | Copy table for PowerPoint (rich-HTML clipboard); Edit table (writes back to the `.md`) | `preview-tables.md` |
@@ -119,7 +119,7 @@ A file with no owning doc is an anomaly.
 | `assets/*.css` | user styles (`parchment`, `classical`, `hakuro-modern`, `tategaki`, `bunko`) | `styles-theming.md` |
 | `assets/marp/*.css` | the 8-theme Marp colour family (`magenta` is the base) | `marp.md` |
 | `assets/libs/**` | bundled third-party JS/CSS (+ the ABC sound bank's MP3s) — **git-ignored, fetched/built** | `build-and-deps.md` |
-| `assets/libs/hljs-modelica.js` | in-house highlight.js grammar — **tracked, hand-written** | `preview-blocks.md` |
+| `assets/libs/hljs-modelica.js`, `assets/libs/hljs-lean.js` | in-house highlight.js grammars — **tracked, hand-written** | `preview-blocks.md` |
 | `assets/THIRD_PARTY_LICENSES.txt` | generated, git-ignored | `build-and-deps.md` |
 | `tools/build-editor/` | CodeMirror 6 + Vim bundle and its modules | `editor-*.md` |
 | `tools/build-marp/`, `tools/build-markwhen/`, `tools/build-three/` | esbuild IIFE bundles (`build-three` is three.js + the whole `model3d` facade) | `build-and-deps.md` |
