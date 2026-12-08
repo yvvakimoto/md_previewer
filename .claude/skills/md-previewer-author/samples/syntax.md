@@ -120,6 +120,31 @@ operator record Complex
 end Complex;
 ```
 
+## Lean
+
+Not part of highlight.js core — registered by the in-house
+`assets/libs/hljs-lean.js` (Lean 4). Alias: `lean4`.
+
+```lean
+/-! 二分木とその大きさ -/
+inductive Tree (α : Type) where
+  | leaf : Tree α
+  | node : Tree α → α → Tree α → Tree α
+  deriving Repr
+
+/- コメントは入れ子にできる: /- ここも -/ まだコメント -/
+def Tree.size : Tree α → Nat
+  | .leaf => 0
+  | .node l _ r => l.size + 1 + r.size
+
+@[simp] theorem Tree.size_leaf : (Tree.leaf : Tree α).size = 0 := rfl
+
+theorem add_comm' (a b : Nat) : a + b = b + a := by
+  omega
+
+#eval s!"size = {(Tree.node .leaf 'x' .leaf).size}"  -- size = 1
+```
+
 ## 言語指定なし
 
 フェンスに言語名を書かないブロックは自動判定せず、色付けしない。

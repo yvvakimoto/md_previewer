@@ -12,7 +12,8 @@ tables, `- ` / `1. ` lists, `- [ ]` / `- [x]` task lists, `> ` blockquotes, `---
 `[text](url)` links, `![alt](path)` images.
 
 Code fences are highlighted by highlight.js; on top of its usual languages the previewer
-ships an in-house `modelica` grammar, so ```` ```modelica ```` is a real choice here.
+ships in-house `modelica` and `lean` (Lean 4, alias `lean4`) grammars, so ```` ```modelica ````
+and ```` ```lean ```` are real choices here.
 
 **Nested lists:** indent a child to the column just after the parent marker — `- ` items by
 2 spaces, `1. ` items by 3 spaces (`10. ` by 4). Misaligned indentation breaks nesting.

@@ -165,7 +165,7 @@
             securityLevel: 'loose',
             fontFamily: MERMAID_FONT_STACK,
             themeCSS: MERMAID_THEME_CSS,
-            layout: 'dagre',
+            layout: 'elk',
             look: 'classic',
         }, MERMAID_LAYOUT);
     }

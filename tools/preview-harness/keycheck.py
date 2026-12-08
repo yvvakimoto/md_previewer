@@ -954,7 +954,7 @@ def main():
 
             def menu_labels():
                 return page.evaluate(
-                    "() => [...document.querySelectorAll('.app-context-menu .app-menu-item')]"
+                    "() => [...document.querySelectorAll('.app-context-menu > .app-menu-item')]"
                     ".map(i => i.textContent)")
 
             def i18n_ja(*keys):
@@ -962,7 +962,7 @@ def main():
 
             def click_menu_item(index):
                 page.evaluate("(i) => document.querySelectorAll("
-                              "'.app-context-menu .app-menu-item')[i].click()", index)
+                              "'.app-context-menu > .app-menu-item')[i].click()", index)
 
             def saved_figures():
                 """Every `savefigure:` payload the IPC tap recorded, decoded."""
@@ -1059,7 +1059,7 @@ def main():
             want_svg, want_png = i18n_ja("menu.saveSvg", "menu.savePng")
             want_csvg, want_cpng = i18n_ja("menu.copySvg", "menu.copyPng")
             # A mermaid figure alone also offers the inspector window, first.
-            (want_insp,) = i18n_ja("menu.openInspector")
+            (want_insp, want_layout) = i18n_ja("menu.openInspector", "menu.mmdLayout")
 
             load(args.doc)          # samples/sample.md carries mermaid
 
@@ -1091,9 +1091,9 @@ def main():
             right_click_center("#preview .mermaid svg")
             check("right-click on a mermaid figure opens the menu",
                   page.evaluate(VISIBLE), True)
-            check("...offering the inspector, then Save / Copy as SVG / PNG", menu_labels(),
-                  [want_insp, want_svg, want_png, want_csvg, want_cpng])
-            click_menu_item(1)
+            check("...offering the inspector, Layout, then Save / Copy as SVG / PNG", menu_labels(),
+                  [want_insp, want_layout, want_svg, want_png, want_csvg, want_cpng])
+            click_menu_item(2)
             page.wait_for_function("() => window.__sentIpc.some("
                                    "m => m.startsWith('savefigure:'))", timeout=15000)
             figs = saved_figures()
@@ -1126,7 +1126,7 @@ def main():
             page.wait_for_timeout(500)
             shoot.wait_for_render(page)
             right_click_center("#preview .mermaid svg")
-            click_menu_item(1)
+            click_menu_item(2)
             page.wait_for_function("() => window.__sentIpc.filter("
                                    "m => m.startsWith('savefigure:')).length > 1", timeout=15000)
             dark_el = xml.dom.minidom.parseString(saved_figures()[1]["bytes"]).documentElement
@@ -1169,7 +1169,7 @@ def main():
             press(page, "Escape")
             load(args.doc)
             right_click_center("#preview .mermaid svg")
-            click_menu_item(3)
+            click_menu_item(4)
             page.wait_for_function("() => window.__sentIpc.some("
                                    "m => m.startsWith('copyfigure:'))", timeout=15000)
             cp_svg = copied_figures()[-1]

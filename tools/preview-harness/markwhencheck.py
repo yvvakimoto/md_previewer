@@ -7,7 +7,7 @@ right fence, with nothing else in the document touched. The pure source rewrites
 their own unit test (markwhen-edit.test.cjs); this one owns everything between the
 pointer and the payload: the SVG stamps (`data-mw-*`), the screen->time conversion,
 the calendar's cell hit test, the locate/cross-check, the pending guard, the refusals
-(nested / Marp), EOL preservation, the export strip, and that an item click never
+(nested, ambiguous Marp copies, Marp list / laser), Marp fence-line mapping, EOL preservation, the export strip, and that an item click never
 fires the editor's `jumpto:`.
 
 No Rust host here, so a commit never comes back as a re-render: the block stays
@@ -107,10 +107,14 @@ GEOM = """(a) => {
   let pxPerDay = null;
   if (svg.getAttribute('data-mw-view') === 'timeline') {
     const t0 = +svg.getAttribute('data-mw-t0'), t1 = +svg.getAttribute('data-mw-t1'), pw = +svg.getAttribute('data-mw-pw');
-    pxPerDay = svg.getScreenCTM().a * pw / (t1 - t0) * 86400000;
+    // Rendered width / viewBox width, not getScreenCTM(): inside a Marp slide the
+    // SVG is nested in a scaled <foreignObject>.
+    const k = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
+    pxPerDay = k * pw / (t1 - t0) * 86400000;
   }
   return { l: r.left, r: r.right, t: r.top, b: r.bottom, cx: (r.left + r.right) / 2, cy: (r.top + r.bottom) / 2,
-           lx: lr && (lr.left + 4), ly: lr && (lr.top + lr.bottom) / 2, pxPerDay };
+           lx: lr && (lr.left + 4), ly: lr && (lr.top + lr.bottom) / 2, pxPerDay,
+           scale: svg.getBoundingClientRect().width / svg.viewBox.baseVal.width };
 }"""
 CELL = """(a) => {
   const el = document.querySelectorAll('#preview .markwhen-timeline')[a.blk];
@@ -402,10 +406,69 @@ try:
         check("nested blocks are not editable", pg.evaluate(
             "() => [document.querySelectorAll('#preview .markwhen-timeline').length, document.querySelectorAll('.mw-editable, .mw-add-button').length]"),
             [2, 0])
-        load_doc(pg, "---\nmarp: true\n---\n\n```markwhen\n2024-01-01: a\n```\n")
-        check("Marp blocks are not editable", pg.evaluate(
-            "() => [document.body.classList.contains('marp'), document.querySelectorAll('.markwhen-timeline').length > 0, document.querySelectorAll('.mw-editable').length]"),
-            [True, True, 0])
+        # ================= Marp: slide blocks are editable =================
+        # Slide 2's block sits after a footnote and a `:::` fence, both of which the
+        # Marp pre-passes rewrite with a different line count -- the fence line must
+        # still come from the ORIGINAL source. The same body appears twice (slides 2
+        # and 3): the second copy must map to the second fence.
+        dup = "```markwhen\n2024-01-01 / 2024-01-05: a\n2024-01-10: b\n```\n"
+        marp_src = ("---\nmarp: true\n---\n\n# One\n\nText[^n].\n\n[^n]: a note\n\n::: center\ncentred\n:::\n\n---\n\n"
+                    "# Two\n\n" + dup + "\n---\n\n# Three\n\n" + dup)
+        for view in ("scroll", "deck"):
+            fresh(pg)
+            pg.evaluate("(v) => localStorage.setItem('marpView', v)", view)
+            load_doc(pg, marp_src)
+            pg.wait_for_timeout(400)
+            st = pg.evaluate("""() => [document.body.classList.contains('marp'),
+                [...document.querySelectorAll('#preview .markwhen-timeline')].map(e => [e.classList.contains('mw-editable'), e.getAttribute('data-fence-line'), e.hasAttribute('data-line')])]""")
+            check("Marp %s: both slide blocks editable, mapped to their own fence lines" % view, st,
+                  [True, [[True, "19", False], [True, "28", False]]])
+            if view == "deck":
+                pg.evaluate("() => { __marpDeckIndex = 2; __marpUpdateDeck(); }")
+                pg.wait_for_timeout(300)
+            g = pg.evaluate(GEOM, {"blk": 1, "idx": 1})
+            if view == "deck":
+                # The deck fits the 1280-wide slide to the window, so the figure is
+                # drawn at a non-1 scale: the drag below proves the px->day conversion.
+                check("Marp deck: the slide figure is scaled", abs(g["scale"] - 1) > 0.05, True)
+            drag(pg, g["cx"], g["cy"], g["cx"] + 3.2 * g["pxPerDay"], g["cy"])
+            s = sent(pg)
+            check("Marp %s: a drag on slide 3 writes slide 3's fence, +3 days" % view,
+                  [len(s), diff_lines(marp_src, content_of(s[0])) if s else None],
+                  [1, (["2024-01-10: b"], ["2024-01-13: b"])])
+            # Only the second copy changed: the first is still the original body.
+            if s:
+                check("Marp %s: the identical block on slide 2 is untouched" % view,
+                      content_of(s[0]).count(dup), 1)
+        # An unmatched duplicate count (one copy inside a blockquote, which the fence
+        # scanner does not see as a fence) makes no copy editable rather than guessing.
+        fresh(pg)
+        load_doc(pg, "---\nmarp: true\n---\n\n" + dup + "\n---\n\n> " + dup.replace("\n", "\n> ").rstrip("> ") + "\n")
+        check("Marp: ambiguous equal bodies stay display-only", pg.evaluate(
+            "() => [document.querySelectorAll('#preview .markwhen-timeline').length, document.querySelectorAll('.mw-editable').length]"),
+            [2, 0])
+        # List mode and the laser pointer: a click is not an edit.
+        for mode in ("list", "laser"):
+            fresh(pg)
+            pg.evaluate("() => localStorage.setItem('marpView', 'scroll')")
+            load_doc(pg, marp_src)
+            pg.evaluate("(m) => m === 'list' ? setMarpView('list') : (setMarpView('deck'), setLaser(true))", mode)
+            pg.wait_for_timeout(300)
+            if mode == "laser":
+                pg.evaluate("() => { __marpDeckIndex = 1; __marpUpdateDeck(); }")
+                pg.wait_for_timeout(300)
+            g = pg.evaluate(GEOM, {"blk": 0, "idx": 1})
+            drag(pg, g["cx"], g["cy"], g["cx"] + 3.2 * g["pxPerDay"], g["cy"])
+            check("Marp %s: a drag writes nothing and opens no dialog" % mode,
+                  [len(sent(pg)), dialog_state(pg)["open"]], [0, False])
+            pg.keyboard.press("Escape")
+        # The export carries no fence-line stamps.
+        fresh(pg)
+        load_doc(pg, marp_src)
+        check("Marp export: no data-fence-line", pg.evaluate("""async () => {
+            const a = await window.buildExportArtifact({});
+            return /data-fence-line/.test((a.html || a).replace(/<style[\\s\\S]*?<\\/style>/g, ''));
+        }"""), False)
 
         # ================= export strips the editing chrome =================
         fresh(pg)

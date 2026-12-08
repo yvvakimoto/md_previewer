@@ -117,6 +117,26 @@ graph TD
     C --> E[End]
 ```
 
+### Layout engine — ELK by default
+
+Diagrams are laid out by **ELK** unless the block says otherwise. Right-click a
+diagram → **Layout** to switch this one block to an ELK node-placement strategy or
+to the classic **dagre** layout; the choice is written into the block's front
+matter, like this:
+
+```mermaid
+---
+config:
+  layout: dagre
+---
+graph TD
+    A[Start] --> B{Is it working?}
+    B -->|Yes| C[Great!]
+    B -->|No| D[Debug]
+    D --> B
+    C --> E[End]
+```
+
 ### Sequence Diagram
 ```mermaid
 sequenceDiagram
