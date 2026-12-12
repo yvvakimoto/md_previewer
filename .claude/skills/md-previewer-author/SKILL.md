@@ -123,15 +123,18 @@ the installer) on machines that only have the installed app:
   `layout.json`. Prefer it for quick iteration.
 
 - **Everywhere else** (a normal project, no md_previewer checkout): `md-previewer.exe` is
-  **not on PATH** — the installer places it only under
-  `%LOCALAPPDATA%\Programs\MdPreviewer\`, with no PATH or App Paths registration, so the bare
-  command name will not resolve. Locate the installed executable at runtime instead:
+  **not on PATH** — the installer places it under `%LOCALAPPDATA%\Programs\MdPreviewer\`
+  (per-user, the default) or `%ProgramFiles%\MdPreviewer\` (all-users), with no PATH or App
+  Paths registration, so the bare command name will not resolve. Locate the installed
+  executable at runtime instead:
 
   ```powershell
   $exe = (Get-Command md-previewer.exe -ErrorAction SilentlyContinue).Source
   if (-not $exe) {
-    $candidate = Join-Path $env:LOCALAPPDATA 'Programs\MdPreviewer\md-previewer.exe'
-    if (Test-Path -LiteralPath $candidate) { $exe = $candidate }
+    $exe = @(
+      (Join-Path $env:LOCALAPPDATA 'Programs\MdPreviewer\md-previewer.exe'),
+      (Join-Path $env:ProgramFiles 'MdPreviewer\md-previewer.exe')
+    ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
   }
   if ($exe) {
     & $exe <deck.md> --export-png <outdir>

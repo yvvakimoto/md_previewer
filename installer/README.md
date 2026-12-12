@@ -1,10 +1,22 @@
 # MD Previewer — Installer
 
-Per-user Windows installer for MD Previewer, built with [Inno Setup 6](https://jrsoftware.org/isdl.php).
+Windows installer for MD Previewer, built with [Inno Setup 6](https://jrsoftware.org/isdl.php).
 
-Installs to `%LOCALAPPDATA%\Programs\MdPreviewer\` (no admin / UAC required).
+The first wizard page asks for the install mode:
+
+| Mode | Directory | Registry | Admin |
+|---|---|---|---|
+| 現在のユーザーのみ (default) | `%LOCALAPPDATA%\Programs\MdPreviewer\` | `HKCU` | not required |
+| すべてのユーザー | `C:\Program Files\MdPreviewer\` | `HKLM` | UAC prompt |
+
+Silent installs pick the mode with `/ALLUSERS` or `/CURRENTUSER`
+(e.g. `MdPreviewer-Setup-<ver>.exe /VERYSILENT /ALLUSERS`). An existing install is
+always upgraded in its own mode and the dialog is skipped; to switch, uninstall first.
+In all-users mode the Claude Code skill task is hidden (it belongs in a user profile),
+and each user's settings and `md-previewer.log` live in `%LOCALAPPDATA%\MdPreviewer\`.
+
 Optionally registers `.md` / `.markdown` association, folder right-click menu,
-and `.md` file right-click menu — all under `HKCU`, all removed on uninstall.
+and `.md` file right-click menu — under `HKCU` or `HKLM` per the mode, all removed on uninstall.
 
 ## Prerequisites
 

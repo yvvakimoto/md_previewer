@@ -11,7 +11,7 @@
 
 ## Workspace (Directory) Mode
 
-Entered by passing a directory as the CLI arg, dropping a folder onto the window, or right-clicking a folder in Explorer (when the installer has registered the folder context-menu entry under `HKCU\Software\Classes\Directory`).
+Entered by passing a directory as the CLI arg, dropping a folder onto the window, or right-clicking a folder in Explorer (when the installer has registered the folder context-menu entry under `Software\Classes\Directory` — HKCU per-user, HKLM all-users).
 
 - **Workspace payload** — `build_workspace` in `src/main.rs` builds a `Workspace { root, tree, fromToc, firstFile }` payload and pushes it to the webview via `window.loadDirectoryFromRust(workspace)`.
 - **`_toc.md` parsing** — if `<root>/_toc.md` exists it is parsed (via `pulldown-cmark`) as a nested markdown bullet list of `[Title](relative/path.md)` links — sub-lists become folder groups; files present on disk but absent from `_toc.md` are appended under a synthetic `Other` group. Otherwise the tree is built by recursive walk (dirs first then files, alphabetical; skips dot-prefixed names plus `node_modules` / `target` / `dist` / `build`).
@@ -76,7 +76,15 @@ An `.mdx` file is a **ZIP archive** bundling a Markdown entry document together 
 - `src/pdf_win.rs` — PDF export helper (Windows-only). `print_current_to_pdf()` prints the live webview via CDP `Page.printToPDF` (`generateDocumentOutline` for bookmarks, `printBackground`), base64-decodes the result, writes the file, and posts `CustomEvent::PdfExportDone`. Its params come from `print_params(page_px)` (unit-tested): `None` = A4 portrait + 0.4in margins, `Some((w, h))` = a paper of exactly that CSS-px size with zero margins, which is how a Marp deck gets one page per slide. See *Export to standalone HTML / PDF → PDF export*.
 - `src/png_win.rs` — headless PNG capture helper (Windows-only; same shared `cdp_win` plumbing as `pdf_win.rs`). `capture_clip_to_png()` screenshots a CSS-px `clip` rectangle of the live webview via CDP `Page.captureScreenshot` (`captureBeyondViewport:true`, `clip.scale` for a crisp 2× image), base64-decodes, writes the PNG, and posts `CustomEvent::CaptureDone`. Used only by the `--export-png` CLI mode. See *Headless PNG capture for agents*.
 
+### Runtime data folder
+
+`dir_is_writable()` + `runtime_data_dir()` in `src/main.rs` decide, once in `main()` before any webview exists, where the process writes its own files: `md-previewer.log` and the WebView2 user data folder `md-previewer.exe.WebView2` (which holds **every `localStorage` setting**).
+
+- **Exe dir writable** (per-user install under `%LOCALAPPDATA%\Programs`, a dev build) → next to the exe, exactly as before. ⚠ Do not "tidy" this into always using `%LOCALAPPDATA%\MdPreviewer`: moving the WebView2 folder silently resets every existing user's theme, language and editor settings.
+- **Not writable** (an all-users install under `Program Files`, `build-and-deps.md`) → `%LOCALAPPDATA%\MdPreviewer\` (falling back to `%TEMP%\MdPreviewer` with no `LOCALAPPDATA`). Without this WebView2 cannot create its default folder next to the exe and the window never appears. The WebView2 half is done by setting **`WEBVIEW2_USER_DATA_FOLDER`** rather than a `wry::WebContext`, because the variable reaches every `WebViewBuilder` (preview, editor, inspector) without threading a context through three registries — and all three must share one folder or the shared `uiLang` key splits between windows. A value the user already set is respected.
+- Writability is **probed by creating a file**, not inferred from the path: ACLs, read-only media and UAC all answer the same way. Known edge: with UAC off, an admin can write to `Program Files`, so that one account keeps its data next to the exe.
+
 ### Samples & logs
 
 - `samples/` — example markdown files for manual testing.
-- `md-previewer.log` (next to the exe, truncated each launch) — forensic log capturing exe path, resolved assets dir, discovered `__userStyles` / `__marpThemes`, any 404 on `.css` / `/marp/*` protocol requests, and JS-side events posted via `fetch('/__log/...')`. Used to diagnose "works in target/release, broken when copied" reports — release builds run under `windows_subsystem = "windows"`, so `eprintln!` is otherwise silently discarded.
+- `md-previewer.log` (next to the exe — or in `%LOCALAPPDATA%\MdPreviewer\` when the exe dir is not writable, see *Runtime data folder* below — truncated each launch) — forensic log capturing exe path, resolved assets dir, discovered `__userStyles` / `__marpThemes`, any 404 on `.css` / `/marp/*` protocol requests, and JS-side events posted via `fetch('/__log/...')`. Used to diagnose "works in target/release, broken when copied" reports — release builds run under `windows_subsystem = "windows"`, so `eprintln!` is otherwise silently discarded.

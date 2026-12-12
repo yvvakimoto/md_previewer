@@ -348,8 +348,44 @@ static DBG_LOG: OnceLock<Mutex<Option<fs::File>>> = OnceLock::new();
 /// is about. Nothing parses this file, so the format is ours to choose.
 static DBG_START: OnceLock<std::time::Instant> = OnceLock::new();
 
-fn dbg_log_init(exe_dir: &Path) {
-    let path = exe_dir.join("md-previewer.log");
+/// Can this process create files in `dir`? Probed by actually creating (and
+/// removing) a file: ACLs, read-only media and UAC all answer the same way, and
+/// no metadata check covers every one of them.
+fn dir_is_writable(dir: &Path) -> bool {
+    let probe = dir.join(format!(".mdp-write-probe-{}", std::process::id()));
+    match fs::OpenOptions::new().write(true).create_new(true).open(&probe) {
+        Ok(f) => {
+            drop(f);
+            let _ = fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// Where this process keeps the files it writes for itself: the log and the
+/// WebView2 user data folder (`md-previewer.exe.WebView2`, which holds every
+/// `localStorage` setting).
+///
+/// A per-user install (`%LOCALAPPDATA%\Programs\MdPreviewer`) and a dev build can
+/// write next to the exe, and keep doing so — moving the folder would silently
+/// reset every existing user's settings. An all-users install lives under
+/// `Program Files`, which a normal user cannot write; there WebView2 cannot
+/// create its default folder next to the exe and the window never appears. So
+/// fall back to a per-user `%LOCALAPPDATA%\MdPreviewer`, which also keeps each
+/// user's settings their own.
+fn runtime_data_dir(exe_dir: &Path, writable: bool, local_app_data: Option<PathBuf>) -> PathBuf {
+    if writable {
+        return exe_dir.to_path_buf();
+    }
+    match local_app_data {
+        Some(base) => base.join("MdPreviewer"),
+        None => env::temp_dir().join("MdPreviewer"),
+    }
+}
+
+fn dbg_log_init(data_dir: &Path) {
+    let path = data_dir.join("md-previewer.log");
     let file = fs::File::create(&path).ok();
     let _ = DBG_START.set(std::time::Instant::now());
     let _ = DBG_LOG.set(Mutex::new(file));
@@ -1908,7 +1944,27 @@ fn main() -> wry::Result<()> {
     let exe_dir = exe_path.parent().unwrap();
     let assets_dir = exe_dir.join("assets");
 
-    dbg_log_init(exe_dir);
+    // All-users installs sit in Program Files: see runtime_data_dir. Decided
+    // before any webview exists, because WebView2 reads the variable when the
+    // first environment is created and every window (preview, editor,
+    // inspector) must share one folder or `localStorage` splits between them.
+    let exe_dir_writable = dir_is_writable(exe_dir);
+    let data_dir = runtime_data_dir(
+        exe_dir,
+        exe_dir_writable,
+        env::var_os("LOCALAPPDATA").map(PathBuf::from),
+    );
+    if !exe_dir_writable {
+        let _ = fs::create_dir_all(&data_dir);
+        if env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_none() {
+            env::set_var(
+                "WEBVIEW2_USER_DATA_FOLDER",
+                data_dir.join("md-previewer.exe.WebView2"),
+            );
+        }
+    }
+
+    dbg_log_init(&data_dir);
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -1916,6 +1972,7 @@ fn main() -> wry::Result<()> {
     dbg_log!("=== launch unix={} ===", stamp);
     dbg_log!("exe_path     = {:?}", exe_path);
     dbg_log!("assets_dir   = {:?}", assets_dir);
+    dbg_log!("data_dir     = {:?} (exe dir writable: {})", data_dir, exe_dir_writable);
     dbg_log!("assets meta  = {:?}", assets_dir.metadata().map(|m| m.is_dir()));
     let marp_dir = assets_dir.join("marp");
     dbg_log!("marp_dir     = {:?}", marp_dir);
@@ -4737,6 +4794,32 @@ mod tests {
         assert_eq!(slugify("Intro", &mut seen), "intro");
         assert_eq!(slugify("Intro", &mut seen), "intro-1");
         assert_eq!(slugify("Intro", &mut seen), "intro-2");
+    }
+
+    #[test]
+    fn runtime_data_dir_stays_next_to_a_writable_exe() {
+        let exe = Path::new(r"C:\Users\u\AppData\Local\Programs\MdPreviewer");
+        let lad = Some(PathBuf::from(r"C:\Users\u\AppData\Local"));
+        assert_eq!(runtime_data_dir(exe, true, lad), exe.to_path_buf());
+    }
+
+    #[test]
+    fn runtime_data_dir_moves_to_local_app_data_under_program_files() {
+        let exe = Path::new(r"C:\Program Files\MdPreviewer");
+        let lad = Some(PathBuf::from(r"C:\Users\u\AppData\Local"));
+        assert_eq!(
+            runtime_data_dir(exe, false, lad),
+            PathBuf::from(r"C:\Users\u\AppData\Local\MdPreviewer")
+        );
+        assert_eq!(runtime_data_dir(exe, false, None), env::temp_dir().join("MdPreviewer"));
+    }
+
+    #[test]
+    fn dir_is_writable_probes_and_cleans_up() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(dir_is_writable(dir.path()));
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+        assert!(!dir_is_writable(&dir.path().join("missing")));
     }
 
     #[test]
