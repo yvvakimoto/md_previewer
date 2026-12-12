@@ -1,4 +1,4 @@
-; MD Previewer installer (Inno Setup 6, per-user)
+; MD Previewer installer (Inno Setup 6, per-user by default; all-users on request)
 ;
 ; Build:
 ;   1. cargo build --release
@@ -33,11 +33,22 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppPublisher}
 VersionInfoVersion={#AppVersion}
-DefaultDirName={localappdata}\Programs\MdPreviewer
+DefaultDirName={autopf}\MdPreviewer
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
+; Install mode. "lowest" keeps the per-user, no-UAC install as the default;
+; "commandline dialog" lets the user pick 全ユーザー / 現在のユーザーのみ on the
+; wizard's first page, or pass /ALLUSERS or /CURRENTUSER to a silent install.
+; Everything below that depends on the mode uses the "auto" constants and the
+; HKA root, which map to {localappdata}\Programs / HKCU in per-user mode and to
+; {commonpf} / HKLM in all-users mode - so a per-user install lands exactly
+; where it always did ({autopf} = {localappdata}\Programs there).
+; UsePreviousPrivileges (yes, spelled out because it is load-bearing): an upgrade
+; re-uses the mode of the existing install and skips the dialog, so the
+; auto-updater's /VERYSILENT run never forks a second copy in the other mode.
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequiredOverridesAllowed=commandline dialog
+UsePreviousPrivileges=yes
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#AppExeName}
 UninstallDisplayName={#AppName}
@@ -68,13 +79,15 @@ Source: "..\HISTORY.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 ; NOTE: the Claude Code authoring skill is optional and OFF by default (task
 ;   "claudeskill"), and it lands OUTSIDE {app}, in the user's personal skills dir,
-;   because that is where Claude Code looks for it.
+;   because that is where Claude Code looks for it. That is a per-user area, so the
+;   task (and these entries) are hidden in all-users mode: an elevated setup may be
+;   running as a different account, whose profile is the wrong place for it.
 ;   samples\ is sourced from the repo's samples\ - NOT from the skill's committed
 ;   snapshot - so the shipped copy can never be stale.
 ;   package.ps1 and *.skill are dev artifacts: deliberately not enumerated here.
-Source: "..\.claude\skills\md-previewer-author\SKILL.md"; DestDir: "{%USERPROFILE}\.claude\skills\md-previewer-author"; Tasks: claudeskill; Flags: ignoreversion
-Source: "..\.claude\skills\md-previewer-author\references\*"; DestDir: "{%USERPROFILE}\.claude\skills\md-previewer-author\references"; Tasks: claudeskill; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\samples\*"; DestDir: "{%USERPROFILE}\.claude\skills\md-previewer-author\samples"; Tasks: claudeskill; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\.claude\skills\md-previewer-author\SKILL.md"; DestDir: "{%USERPROFILE}\.claude\skills\md-previewer-author"; Tasks: claudeskill; Check: not IsAdminInstallMode; Flags: ignoreversion
+Source: "..\.claude\skills\md-previewer-author\references\*"; DestDir: "{%USERPROFILE}\.claude\skills\md-previewer-author\references"; Tasks: claudeskill; Check: not IsAdminInstallMode; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\samples\*"; DestDir: "{%USERPROFILE}\.claude\skills\md-previewer-author\samples"; Tasks: claudeskill; Check: not IsAdminInstallMode; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppExeName}"
@@ -83,7 +96,7 @@ Name: "{group}\Sample Documents"; Filename: "{app}\samples"; IconFilename: "{app
 Name: "{group}\更新履歴 (Release Notes)"; Filename: "{app}\{#AppExeName}"; Parameters: """{app}\HISTORY.md"""; IconFilename: "{app}\{#AppExeName}"; Comment: "バージョンごとの更新内容 / What's new in each version"
 Name: "{group}\Third-party Licenses"; Filename: "{app}\assets\THIRD_PARTY_LICENSES.txt"; Comment: "Open-source licenses for bundled libraries (marked / mermaid / KaTeX / highlight.js / Marp / CodeMirror, etc.)"
 Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
-Name: "{userdesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppExeName}"; Tasks: desktopicon
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\{#AppExeName}"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "デスクトップにショートカットを作成 / Create desktop shortcut"; Flags: unchecked
@@ -92,48 +105,50 @@ Name: "ctx_folder";  Description: "フォルダ右クリックメニューに追
 Name: "ctx_file";    Description: ".md / .mdx ファイル右クリックメニューに追加 / Add to .md & .mdx file context menu"
 Name: "tikz";        Description: "TikZ・可換図式コンポーネントをダウンロード (約6MB, 要インターネット接続) / Download TikZ component (~6MB, needs internet)"
 Name: "abcsound";    Description: "ABC 楽譜の再生用音源をダウンロード (約2MB, 要インターネット接続) / Download ABC playback sound bank (~2MB, needs internet)"
-Name: "claudeskill"; Description: "Claude Code 用の文書作成スキルを導入 (%USERPROFILE%\.claude\skills\) / Install the Claude Code authoring skill"; Flags: unchecked
+Name: "claudeskill"; Description: "Claude Code 用の文書作成スキルを導入 (%USERPROFILE%\.claude\skills\) / Install the Claude Code authoring skill"; Flags: unchecked; Check: not IsAdminInstallMode
 
 [Registry]
+; HKA = HKCU in per-user mode, HKLM in all-users mode (both under Software\Classes,
+; which Windows merges into HKCR with HKCU winning).
 ; ---- ProgID + DefaultIcon + open command ----
-Root: HKCU; Subkey: "Software\Classes\{#ProgID}";                  ValueType: string; ValueData: "Markdown Document";                            Flags: uninsdeletekey; Tasks: assoc_md
-Root: HKCU; Subkey: "Software\Classes\{#ProgID}\DefaultIcon";      ValueType: string; ValueData: "{app}\{#AppExeName},0";                       Tasks: assoc_md
-Root: HKCU; Subkey: "Software\Classes\{#ProgID}\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1""";              Tasks: assoc_md
+Root: HKA; Subkey: "Software\Classes\{#ProgID}";                  ValueType: string; ValueData: "Markdown Document";                            Flags: uninsdeletekey; Tasks: assoc_md
+Root: HKA; Subkey: "Software\Classes\{#ProgID}\DefaultIcon";      ValueType: string; ValueData: "{app}\{#AppExeName},0";                       Tasks: assoc_md
+Root: HKA; Subkey: "Software\Classes\{#ProgID}\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1""";              Tasks: assoc_md
 
 ; ---- .md / .markdown association ----
 ; Note: if the user has chosen another app via Windows "Default apps" settings,
-; that choice overrides the HKCU default; OpenWithProgids still surfaces us in
+; that choice overrides the HKA default; OpenWithProgids still surfaces us in
 ; the right-click "Open with" submenu.
-Root: HKCU; Subkey: "Software\Classes\.md";                       ValueType: string; ValueData: "{#ProgID}";                                    Flags: uninsdeletevalue; Tasks: assoc_md
-Root: HKCU; Subkey: "Software\Classes\.md\OpenWithProgids";       ValueType: string; ValueName: "{#ProgID}"; ValueData: "";                     Flags: uninsdeletevalue; Tasks: assoc_md
-Root: HKCU; Subkey: "Software\Classes\.markdown";                 ValueType: string; ValueData: "{#ProgID}";                                    Flags: uninsdeletevalue; Tasks: assoc_md
-Root: HKCU; Subkey: "Software\Classes\.markdown\OpenWithProgids"; ValueType: string; ValueName: "{#ProgID}"; ValueData: "";                     Flags: uninsdeletevalue; Tasks: assoc_md
+Root: HKA; Subkey: "Software\Classes\.md";                       ValueType: string; ValueData: "{#ProgID}";                                    Flags: uninsdeletevalue; Tasks: assoc_md
+Root: HKA; Subkey: "Software\Classes\.md\OpenWithProgids";       ValueType: string; ValueName: "{#ProgID}"; ValueData: "";                     Flags: uninsdeletevalue; Tasks: assoc_md
+Root: HKA; Subkey: "Software\Classes\.markdown";                 ValueType: string; ValueData: "{#ProgID}";                                    Flags: uninsdeletevalue; Tasks: assoc_md
+Root: HKA; Subkey: "Software\Classes\.markdown\OpenWithProgids"; ValueType: string; ValueName: "{#ProgID}"; ValueData: "";                     Flags: uninsdeletevalue; Tasks: assoc_md
 
 ; ---- .mdx bundle ProgID + association (Markdown + bundled resources in a ZIP) ----
-Root: HKCU; Subkey: "Software\Classes\{#ProgIDmdx}";                  ValueType: string; ValueData: "Markdown Bundle";                            Flags: uninsdeletekey; Tasks: assoc_md
-Root: HKCU; Subkey: "Software\Classes\{#ProgIDmdx}\DefaultIcon";      ValueType: string; ValueData: "{app}\{#AppExeName},0";                       Tasks: assoc_md
-Root: HKCU; Subkey: "Software\Classes\{#ProgIDmdx}\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1""";            Tasks: assoc_md
-Root: HKCU; Subkey: "Software\Classes\.mdx";                       ValueType: string; ValueData: "{#ProgIDmdx}";                                 Flags: uninsdeletevalue; Tasks: assoc_md
-Root: HKCU; Subkey: "Software\Classes\.mdx\OpenWithProgids";       ValueType: string; ValueName: "{#ProgIDmdx}"; ValueData: "";                  Flags: uninsdeletevalue; Tasks: assoc_md
+Root: HKA; Subkey: "Software\Classes\{#ProgIDmdx}";                  ValueType: string; ValueData: "Markdown Bundle";                            Flags: uninsdeletekey; Tasks: assoc_md
+Root: HKA; Subkey: "Software\Classes\{#ProgIDmdx}\DefaultIcon";      ValueType: string; ValueData: "{app}\{#AppExeName},0";                       Tasks: assoc_md
+Root: HKA; Subkey: "Software\Classes\{#ProgIDmdx}\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1""";            Tasks: assoc_md
+Root: HKA; Subkey: "Software\Classes\.mdx";                       ValueType: string; ValueData: "{#ProgIDmdx}";                                 Flags: uninsdeletevalue; Tasks: assoc_md
+Root: HKA; Subkey: "Software\Classes\.mdx\OpenWithProgids";       ValueType: string; ValueName: "{#ProgIDmdx}"; ValueData: "";                  Flags: uninsdeletevalue; Tasks: assoc_md
 
 ; ---- Folder context menu (folder itself + folder background) ----
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\MdPreviewer";                              ValueType: string; ValueData: "Open with MD Previewer";  Flags: uninsdeletekey; Tasks: ctx_folder
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\MdPreviewer";                              ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExeName}""";                Tasks: ctx_folder
-Root: HKCU; Subkey: "Software\Classes\Directory\shell\MdPreviewer\command";                      ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1""";                              Tasks: ctx_folder
-Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\MdPreviewer";                   ValueType: string; ValueData: "Open with MD Previewer";  Flags: uninsdeletekey; Tasks: ctx_folder
-Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\MdPreviewer";                   ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExeName}""";                Tasks: ctx_folder
-Root: HKCU; Subkey: "Software\Classes\Directory\Background\shell\MdPreviewer\command";           ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%V""";                              Tasks: ctx_folder
+Root: HKA; Subkey: "Software\Classes\Directory\shell\MdPreviewer";                              ValueType: string; ValueData: "Open with MD Previewer";  Flags: uninsdeletekey; Tasks: ctx_folder
+Root: HKA; Subkey: "Software\Classes\Directory\shell\MdPreviewer";                              ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExeName}""";                Tasks: ctx_folder
+Root: HKA; Subkey: "Software\Classes\Directory\shell\MdPreviewer\command";                      ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1""";                              Tasks: ctx_folder
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\MdPreviewer";                   ValueType: string; ValueData: "Open with MD Previewer";  Flags: uninsdeletekey; Tasks: ctx_folder
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\MdPreviewer";                   ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExeName}""";                Tasks: ctx_folder
+Root: HKA; Subkey: "Software\Classes\Directory\Background\shell\MdPreviewer\command";           ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%V""";                              Tasks: ctx_folder
 
 ; ---- .md / .markdown file context menu ----
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.md\shell\MdPreviewer";             ValueType: string; ValueData: "Open with MD Previewer";  Flags: uninsdeletekey; Tasks: ctx_file
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.md\shell\MdPreviewer";             ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExeName}""";                Tasks: ctx_file
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.md\shell\MdPreviewer\command";     ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1""";                              Tasks: ctx_file
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.markdown\shell\MdPreviewer";       ValueType: string; ValueData: "Open with MD Previewer";  Flags: uninsdeletekey; Tasks: ctx_file
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.markdown\shell\MdPreviewer";       ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExeName}""";                Tasks: ctx_file
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.markdown\shell\MdPreviewer\command"; ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1""";                            Tasks: ctx_file
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.mdx\shell\MdPreviewer";              ValueType: string; ValueData: "Open with MD Previewer";  Flags: uninsdeletekey; Tasks: ctx_file
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.mdx\shell\MdPreviewer";              ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExeName}""";                Tasks: ctx_file
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.mdx\shell\MdPreviewer\command";      ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1""";                              Tasks: ctx_file
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.md\shell\MdPreviewer";             ValueType: string; ValueData: "Open with MD Previewer";  Flags: uninsdeletekey; Tasks: ctx_file
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.md\shell\MdPreviewer";             ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExeName}""";                Tasks: ctx_file
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.md\shell\MdPreviewer\command";     ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1""";                              Tasks: ctx_file
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.markdown\shell\MdPreviewer";       ValueType: string; ValueData: "Open with MD Previewer";  Flags: uninsdeletekey; Tasks: ctx_file
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.markdown\shell\MdPreviewer";       ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExeName}""";                Tasks: ctx_file
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.markdown\shell\MdPreviewer\command"; ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1""";                            Tasks: ctx_file
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.mdx\shell\MdPreviewer";              ValueType: string; ValueData: "Open with MD Previewer";  Flags: uninsdeletekey; Tasks: ctx_file
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.mdx\shell\MdPreviewer";              ValueType: string; ValueName: "Icon"; ValueData: """{app}\{#AppExeName}""";                Tasks: ctx_file
+Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\.mdx\shell\MdPreviewer\command";      ValueType: string; ValueData: """{app}\{#AppExeName}"" ""%1""";                              Tasks: ctx_file
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Parameters: """{app}\HISTORY.md"""; Description: "{#AppName} を起動し更新内容を表示 / Launch {#AppName} (show what's new)"; Flags: nowait postinstall skipifsilent
@@ -151,9 +166,9 @@ Type: filesandordirs; Name: "{app}\assets\libs\abcjs\soundfont"
 ; but samples\ has nested subdirectories, so remove that subtree wholesale and then
 ; drop the now-empty skill folder. Never touch {%USERPROFILE}\.claude\skills itself -
 ; other skills live there.
-Type: filesandordirs; Name: "{%USERPROFILE}\.claude\skills\md-previewer-author\samples"
-Type: dirifempty;     Name: "{%USERPROFILE}\.claude\skills\md-previewer-author\references"
-Type: dirifempty;     Name: "{%USERPROFILE}\.claude\skills\md-previewer-author"
+Type: filesandordirs; Name: "{%USERPROFILE}\.claude\skills\md-previewer-author\samples"; Check: not IsAdminInstallMode
+Type: dirifempty;     Name: "{%USERPROFILE}\.claude\skills\md-previewer-author\references"; Check: not IsAdminInstallMode
+Type: dirifempty;     Name: "{%USERPROFILE}\.claude\skills\md-previewer-author"; Check: not IsAdminInstallMode
 
 [Code]
 // TikZ component acquisition.
