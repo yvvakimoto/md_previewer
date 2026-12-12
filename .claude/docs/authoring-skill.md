@@ -35,7 +35,14 @@ package.ps1               builds <name>.skill (a ZIP) for manual distribution
   disappears.
 - **`[Files]` → `{userprofile}\.claude\skills\md-previewer-author`.** Three
   entries, all `Tasks: claudeskill`, so an unchecked install writes nothing at
-  all. No `[Code]` is involved — this is plain file copying, which means the
+  all.
+- **Per-user mode only.** The task, its three `[Files]` entries and its
+  `[UninstallDelete]` lines all carry `Check: not IsAdminInstallMode`. An
+  all-users setup runs elevated, possibly as a *different* admin account, so
+  `%USERPROFILE%` there is not necessarily the person who will use Claude Code —
+  and Inno's own rule is that an admin-mode installer never writes user areas.
+  An all-users machine gets the skill by a per-user install of it elsewhere
+  (`package.ps1`'s `.skill`), not from this installer. No `[Code]` is involved — this is plain file copying, which means the
   files are in the uninstall log and go away on uninstall.
 - The skill root is **enumerated file by file, never wildcarded**: `package.ps1`
   is a dev tool and `*.skill` is a git-ignored build artifact, and neither

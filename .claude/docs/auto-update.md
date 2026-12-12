@@ -277,8 +277,11 @@ the 「自動更新が働かない」 report, confirmed by CDP-inspecting a live
   worker thread, which spawns a detached `cmd /S /C "…"` (CREATE_NO_WINDOW) that: waits
   ~1 s (`ping -n 2 127.0.0.1 >nul` — console-independent, unlike `timeout`) so this app
   fully exits and releases its exe lock, runs the Inno installer
-  `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` (per-user, no UAC; stable AppId ⇒ in-place
-  upgrade), then `start`s the (new) exe — reopening the current file if one was open. It
+  `/VERYSILENT /SUPPRESSMSGBOXES /NORESTART` (stable AppId ⇒ in-place upgrade; Inno's
+  `UsePreviousPrivileges` re-uses the existing install's mode, so a per-user install
+  upgrades with no UAC, while an **all-users** install (`build-and-deps.md`) makes the
+  silent installer self-elevate — the user sees one UAC prompt, and a user who cannot
+  elevate simply gets the old version relaunched by the wrapper's `start`), then `start`s the (new) exe — reopening the current file if one was open. It
   then posts `CustomEvent::QuitForUpdate` ⇒ `ControlFlow::Exit`. (`skipifsilent` in the
   installer's `[Run]` means the installer won't relaunch the app itself, so the wrapper's
   `start` does it.) The command string is built by the pure, unit-tested
