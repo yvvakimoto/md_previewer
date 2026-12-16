@@ -776,6 +776,49 @@ def main():
             check("Home jumps to the first slide",
                   page.evaluate(ACTIVE_IDX), 0)
 
+            # ---------- deck slide counter (C) ----------
+            COUNTER = ("() => [getComputedStyle(document.getElementById('slide-counter')).display,"
+                       " localStorage.getItem('marpHideCounter')]")
+            check("the slide counter is visible by default", page.evaluate(COUNTER), ["block", None])
+            press(page, "c")
+            check("C hides the slide counter", page.evaluate(COUNTER), ["none", "true"])
+            load(args.marp_doc)
+            check("the hidden counter survives a reload",
+                  [body_has(page, "deck-mode")] + page.evaluate(COUNTER), [True, "none", "true"])
+            press(page, "c")
+            check("C shows it again", page.evaluate(COUNTER), ["block", "false"])
+            press(page, "p")
+            press(page, "p")   # deck -> list -> scroll
+            press(page, "c")
+            check("C is inert outside deck mode",
+                  [body_has(page, "deck-mode")] + page.evaluate(COUNTER), [False, "none", "false"])
+            press(page, "p")   # back to deck for the checks below
+
+            # The bundled family numbers pages as current / total; Marp's built-ins
+            # keep the bare number. Marpit silently comments out a `content` it does
+            # not recognise, so read the computed value, not the stylesheet.
+            page_no = page.evaluate("""async () => {
+              const out = {}, marp = await getMarp();
+              for (const th of ['magenta', 'dark', 'default']) {
+                const r = marp.render('---\\nmarp: true\\ntheme: ' + th +
+                  '\\npaginate: true\\n---\\n\\n# a\\n\\n---\\n\\n# b\\n\\n---\\n\\n# c\\n');
+                const host = document.createElement('div');
+                host.attachShadow({mode: 'open'}).innerHTML = '<style>' + r.css + '</style>' + r.html;
+                document.body.appendChild(host);
+                const s = host.shadowRoot.querySelectorAll('section')[1];
+                out[th] = [getComputedStyle(s, '::after').content,
+                           s.getAttribute('data-marpit-pagination'),
+                           s.getAttribute('data-marpit-pagination-total')];
+                host.remove();
+              }
+              return out;
+            }""")
+            print("  page number:", page_no)
+            for th in ("magenta", "dark"):
+                check("%s numbers pages as current / total" % th, page_no[th][0], '"2 / 3"')
+            check("default keeps the bare page number", page_no["default"][0], '"2"')
+            check("Marpit stamps current and total", page_no["magenta"][1:], ["2", "3"])
+
             # Deck zoom under a pinch follows the fingers: exp(-Σ/100), no easing.
             # (×1.15 per event — the mouse rung — would be ~×10 for this gesture.)
             ctr = page.evaluate("() => { const r = document.querySelector('div.marpit > svg.active').getBoundingClientRect();"
