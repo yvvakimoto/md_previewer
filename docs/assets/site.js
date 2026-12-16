@@ -256,8 +256,8 @@
     'keys.g3': { ja: 'Marp スライド', en: 'Marp slides' },
     'keys.g4': { ja: 'エディタウィンドウ', en: 'The editor window' },
 
-    'keys.g3note': { ja: 'Marp 文書のときだけ効きます。下の 4 つはデッキ表示中のみ。',
-                     en: 'Only in a Marp document — and the last four only in deck view.' },
+    'keys.g3note': { ja: 'Marp 文書のときだけ効きます。下の 5 つはデッキ表示中のみ。',
+                     en: 'Only in a Marp document — and the last five only in deck view.' },
     'keys.g4note': { ja: 'プレビューで <kbd>E</kbd> を押すと開きます。Vim キーバインドは <kbd>⚙ 設定</kbd> でオンにします。',
                      en: 'Press <kbd>E</kbd> in the preview to open it. Vim keybindings are switched on in <kbd>⚙ Settings</kbd>.' },
 
@@ -295,6 +295,8 @@
                         en: 'Jump to the first / last slide (Marp deck mode)' },
     'keys.zoomPan':   { ja: 'カーソル位置でズーム / スライドをパン（Marpデッキモード）',
                         en: 'Zoom at the cursor / pan the slide (Marp deck mode)' },
+    'keys.c':         { ja: '右下のスライド番号カウンタの表示 / 非表示（Marpデッキモード）',
+                        en: 'Show / hide the slide counter at the bottom right (Marp deck mode)' },
     'keys.z':         { ja: '軌跡付きレーザーポインタの切り替え（Marpデッキモード）',
                         en: 'Toggle the laser pointer with trail (Marp deck mode)' },
 

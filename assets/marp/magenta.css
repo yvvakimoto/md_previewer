@@ -131,7 +131,12 @@ section {
   justify-content: flex-start;
 }
 
+/* Page number as 「現在 / 全体」. Marpit comments out any `content` on
+   section::after that does not contain attr(data-marpit-pagination), so
+   that attr() has to stay in the value. */
 section::after {
+  content: attr(data-marpit-pagination) " / " attr(data-marpit-pagination-total);
+  white-space: nowrap;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 12px;
