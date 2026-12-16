@@ -18,7 +18,7 @@ paginate: true
 
 - `theme:` — built-ins `default` / `gaia` / `uncover`, or any user theme in `assets/marp/*.css`
   (a colour family is bundled: `magenta` / `indigo` / `purple` / `green` / `gold` / `silver` / `black` / `dark`, all sharing one layout; `<!-- _class: invert -->` darkens a single slide). At runtime the user can switch themes with `S` and tune the theme colour with ⚙.
-- `paginate: true` shows page numbers.
+- `paginate: true` shows page numbers — as `3 / 12` (current / total) in the bundled colour family, as the bare number in Marp's built-in themes.
 
 ## Slide separators
 
