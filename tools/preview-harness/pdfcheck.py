@@ -240,6 +240,30 @@ PB_VERTICAL_MD = "# 縦組みの改ページ\n\n短い一段落目。\n\n\\newpa
 
 
 # Record every IPC message the page posts, so the ack payload is inspectable.
+# Slide 2 is fitted (shrinks but fits); slide 3 is far past the 0.5 floor, so on
+# screen its body keeps a scrollbar to reach the rest. Neither may print one.
+AUTOFIT_DECK_MD = """---
+marp: true
+theme: default
+---
+
+# 収まるスライド
+
+短い本文。
+
+---
+
+# 縮小して収まるスライド
+
+""" + "\n".join("- 自動縮小で収まる程度の行 %d" % i for i in range(16)) + """
+
+---
+
+# 下限まで縮小しても溢れるスライド
+
+""" + "\n".join("- 下限 0.5 でも収まらない行 %d" % i for i in range(60)) + "\n"
+
+
 RECORD_IPC_JS = """() => {
   window.__ipcLog = [];
   const prev = window.ipc && window.ipc.postMessage;
@@ -430,11 +454,13 @@ def main():
     pbhead = os.path.join(tmp, "pagebreak-heading.md")
     pbdeck = os.path.join(tmp, "pagebreak-deck.md")
     pbvert = os.path.join(tmp, "pagebreak-vertical.md")
+    afdeck = os.path.join(tmp, "autofit-deck.md")
     for path, body in ((deck, DECK_MD), (deck43, DECK_43_MD), (plain, PLAIN_MD),
                        (vertical, VERTICAL_MD), (scaled, SCALED_MD),
                        (overflow, OVERFLOW_MD), (pbreak, PAGEBREAK_MD),
                        (pbhead, PB_HEADING_MD), (pbdeck, PB_DECK_MD),
-                       (pbvert, PB_VERTICAL_MD)):
+                       (pbvert, PB_VERTICAL_MD),
+                       (afdeck, AUTOFIT_DECK_MD)):
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(body)
 
@@ -525,6 +551,66 @@ def main():
             doc.close()
 
             ctx.close()
+
+            # ---- Marp autofit body: no scrollbar on paper ----------------------
+            # fitMarpSlides() leaves an overflowing body as an overflow-y:auto box,
+            # and Chromium's printer paints a scroll container's bar. It printed on
+            # every slide floored at 0.5 -- and, in headful Edge (= WebView2), on
+            # slides fitted EXACTLY on screen, because print text metrics wrap a
+            # few px taller. Headless hides scrollbars by default, so this block
+            # gets its own browser with that switch removed, and compares the PDF
+            # against one printed with every scrollbar suppressed: any bar is a
+            # pixel difference. The headful-only case cannot be reproduced here, so
+            # the print rule's computed values are asserted directly as well.
+            print("\n[Marp 自動縮小 — PDF にスクロールバーを出さない]")
+            sbrowser = (p.chromium.launch(channel=ch, ignore_default_args=["--hide-scrollbars"])
+                        if ch else p.chromium.launch(ignore_default_args=["--hide-scrollbars"]))
+            sctx = sbrowser.new_context(viewport={"width": 1440, "height": 900})
+            spage = sctx.new_page()
+            spage.set_default_timeout(20000)
+            sclient = sctx.new_cdp_session(spage)
+            load(spage, base + afdeck, marp=True)
+            spage.evaluate("() => window.setMarpView && setMarpView('scroll')")
+            spage.wait_for_timeout(200)
+            FIT_JS = """() => [...document.querySelectorAll(
+                'div.marpit > svg[data-marpit-svg] > foreignObject > section')].map((s, i) => {
+                    const b = s.querySelector(':scope > .marp-fit-body');
+                    const cs = b && getComputedStyle(b);
+                    return b && { i, scroller: b.style.overflowY, oy: cs.overflowY, sbw: cs.scrollbarWidth,
+                        bleed: parseFloat(b.style.getPropertyValue('--mdp-pdf-bleed')) || 0,
+                        rep: (__marpFitReport[i] || {}) };
+                })"""
+            out_a = os.path.join(tmp, "autofit.pdf")
+            run_export(spage, sclient, out_a)
+            spage.emulate_media(media="print")
+            fits = [f for f in spage.evaluate(FIT_JS) if f]
+            # "null", not "screen": a pinned screen emulation would also lay out the
+            # printToPDF below in screen media (one page, no @page box).
+            spage.emulate_media(media="null")
+            fitted = [f for f in fits if f["rep"].get("overflow") and not f["rep"].get("flooredAtMin")]
+            floored = [f for f in fits if f["rep"].get("flooredAtMin")]
+            check("the deck has a fitted and a floored slide", fitted and floored, fits)
+            check("every autofit body is a scroll region on screen",
+                  all(f["scroller"] == "auto" for f in fitted + floored), fits)
+            check("on paper every autofit body clips with no scrollbar",
+                  all(f["oy"] == "clip" and f["sbw"] == "none" for f in fitted + floored), fits)
+            check("a fitted body may bleed into the bottom padding, a floored one may not",
+                  all(f["bleed"] > 0 for f in fitted) and all(f["bleed"] == 0 for f in floored), fits)
+            spage.evaluate("() => window.__afterPdfPrint()")
+            after = [f for f in spage.evaluate(FIT_JS) if f]
+            check("restore: the bleed variable is removed", all(f["bleed"] == 0 for f in after), after)
+            spage.add_style_tag(content="@media print { #preview * { scrollbar-width: none !important; } }")
+            out_b = os.path.join(tmp, "autofit-nobars.pdf")
+            run_export(spage, sclient, out_b)
+            da, db = fitz.open(out_a), fitz.open(out_b)
+            diff = [i + 1 for i in range(min(da.page_count, db.page_count))
+                    if da[i].get_pixmap(dpi=72).samples != db[i].get_pixmap(dpi=72).samples]
+            check("no page of the PDF carries a scrollbar", da.page_count == 3 and not diff,
+                  "pages=%d/%d differing=%s" % (da.page_count, db.page_count, diff))
+            da.close()
+            db.close()
+            sctx.close()
+            sbrowser.close()
 
             # ---- vertical-writing themes: A4 landscape ------------------------
             for style, per, label in (("bunko.css", 2, "bunko"), ("tategaki.css", 1, "tategaki")):
