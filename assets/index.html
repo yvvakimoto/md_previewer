@@ -2497,6 +2497,29 @@
                 -webkit-print-color-adjust: exact;
                 print-color-adjust: exact;
             }
+            /* The autofit body is a scroll region on screen (overflow-y:auto, set
+               inline by fitMarpSlides()), and Chromium's printer PAINTS a scroll
+               container's scrollbar. Paper cannot scroll, so on paper it is a clip:
+               ⚠ and not only for slides floored at __MARP_FIT_MIN. The print layout
+               sets text with print metrics, so a slide fitted exactly on screen can
+               wrap a line differently and come out a few px taller on paper — a
+               bar on a slide whose DOM reported scrollHeight === clientHeight
+               (measured in headful Edge, which is what WebView2 prints with; the
+               headless default hides scrollbars and cannot see it). overflow:clip
+               (not hidden) paints no bar; --mdp-pdf-bleed, set per body by
+               __marpPrepareForPdf(), lets that overshoot run into the section's
+               bottom padding instead of cutting the last line. clip is not a
+               formatting context the way auto was, so a block wrapper becomes a
+               flow-root to keep its children's margins inside, as they were when
+               the fit measured them (flex / grid wrappers already are one). */
+            body.marp.pdf-print #preview .marp-fit-body {
+                overflow: clip !important;
+                overflow-clip-margin: var(--mdp-pdf-bleed, 0px);
+                scrollbar-width: none;
+            }
+            body.marp.pdf-print #preview section:not(.marp-has-vcenter):not(.marp-has-footnotes):not([class*="split"]) > .marp-fit-body {
+                display: flow-root;
+            }
             /* Fixed-position chrome the base rules above predate: each would otherwise
                be painted onto the first printed page. Same set body.capturing hides.
                ⚠ #toast belongs here too, and did not until a toast was actually caught
@@ -4930,8 +4953,26 @@
             document.head.appendChild(st);
             // Re-fit now that every slide occupies its true 1:1 box.
             fitMarpSlides();
+            // How far a fitted body may run past its box on paper (see the
+            // `.pdf-print .marp-fit-body` print rule): the section's bottom padding,
+            // in the body's own pre-transform px (÷ f). A floored body gets none —
+            // it is clipped at the box exactly as the screen clips it above the
+            // scrollbar, and its overshoot would be the whole rest of the body.
+            // Same selector and order as fitMarpSlides(), so idx is the report index.
+            const fitBodies = [];
+            preview.querySelectorAll('div.marpit > svg[data-marpit-svg] > foreignObject > section')
+                .forEach((section, idx) => {
+                    const body = section.querySelector(':scope > .marp-fit-body');
+                    const rep = __marpFitReport[idx];
+                    if (!body || !rep || !rep.overflow) return;
+                    const padB = parseFloat(getComputedStyle(section).paddingBottom) || 0;
+                    const bleed = rep.flooredAtMin ? 0 : padB / (rep.scale || 1);
+                    body.style.setProperty('--mdp-pdf-bleed', bleed + 'px');
+                    fitBodies.push(body);
+                });
 
             __pdfMarpRestore = () => {
+                fitBodies.forEach(b => b.style.removeProperty('--mdp-pdf-bleed'));
                 slides.forEach(s => {
                     s.style.display = '';
                     s.style.position = '';

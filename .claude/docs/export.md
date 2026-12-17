@@ -67,6 +67,16 @@ Chromium's printer paints a scroll container's scrollbar, so every `overflow-x: 
 
 **Net**: `pdfcheck.py`'s 「長い数式・コード」 block, run for 既定 + hakuro-modern. Headless Chromium hides scrollbars, so it asserts the cause instead: under print media at a 717px viewport, after `__beforePdfPrint()`, no `.katex-display` / `pre` has `scrollWidth > clientWidth`; the long equations' font size dropped while a short one's did not; the PDF's ink stays inside the 0.4in margins; the code line's tail is printed; and no stamp survives `__afterPdfPrint()`. Against the pre-fix `index.html` 7 of its assertions fail.
 
+### The Marp autofit body
+
+The same bar, vertically, on slides. `fitMarpSlides()` leaves an overflowing body (`.marp-fit-body`) as an inline `overflow-y: auto` box (`marp.md`), and it printed a dead bar in two cases: (1) **every slide floored at `__MARP_FIT_MIN`**, which scrolls on screen by design; and (2) ⚠ **slides fitted *exactly* on screen**. The print layout sets text with print metrics, so a body that measured `scrollHeight === clientHeight` wraps a line differently and comes out a few px taller on paper. Case 2 shows up only in **headful** Edge, which is what WebView2 prints with (measured: 13 of 60 fitted slides in a random deck, at every DPR). Headless Chromium launches with `--hide-scrollbars` and never sees it, and no amount of re-fitting from JS can see it either, because JS has no access to the print layout.
+
+The fix is CSS under `body.marp.pdf-print` plus one stamp:
+- `.marp-fit-body { overflow: clip !important; scrollbar-width: none }`. `clip` paints no bar, where `hidden` would still be a scroll container. Because `clip` is not a formatting context the way `auto` was, the plain block wrapper becomes `display: flow-root`, so its children's margins stay inside it as they were when the fit measured them. The flex and grid wrappers (vcenter / footnotes / split) already establish a formatting context of their own.
+- `overflow-clip-margin: var(--mdp-pdf-bleed)`. `__marpPrepareForPdf()` sets the bleed on each fitted body to the section's `padding-bottom ÷ f`, in pre-transform px, so the print overshoot runs into the bottom padding rather than cutting off the last line. A **floored** body gets 0: it is clipped at its box, just as the screen clips it above the scrollbar, since its overshoot is the whole rest of the body. The restore closure removes the variable.
+
+**Net**: `pdfcheck.py`'s 「Marp 自動縮小」 block. It runs in its **own browser launched without `--hide-scrollbars`** and pixel-compares the PDF against one printed with every `#preview` scrollbar suppressed. Against the pre-fix code it catches case 1. It also asserts the print-media computed values (`clip`, `scrollbar-width: none`, bleed > 0 fitted / 0 floored) and the restore, because case 2 cannot be reproduced headless. ⚠ After a print-media probe, reset with `emulate_media(media="null")`, not `"screen"`: a pinned screen emulation also lays out the next `printToPDF` in screen media (one page, no `@page`).
+
 ## Headless HTML export (`--export-html`)
 
 > `--check <out.json>` is this mode's twin for the document health report; it is owned by `preview-review.md`.
