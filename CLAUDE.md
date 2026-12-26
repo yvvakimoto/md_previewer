@@ -82,7 +82,7 @@ README.md 「対応している記法・機能」.
 | Images via the `/userfile/` route with `\|WxH` sizing and `../` paths; referenced images / video re-fetched when overwritten on disk (`assetwatch:` + `?v=` cache generation) and `F5` / `Ctrl+R` manual reload; video + YouTube embeds; cross-file `.md` links with back/forward history; `Ctrl`+click opens a new window; drag & drop; `Ctrl+N` new file; `Ctrl+D` install dir | `preview-files-media.md` |
 | Marp slides (`marp: true`), 3 views (`P`), autofit (`A`), laser pointer (`Z`), 8-colour theme family, selection highlighter | `marp.md` |
 | Body text size (`Ctrl` `+`/`-`/`0`, `Ctrl`+wheel, and an `S`-modal row) — a layout multiplier, so it reaches the PDF / HTML export | `styles-theming.md` |
-| Body font (an `S`-modal row) and the editor's font picker — any installed family | `styles-theming.md`, `editor-core.md` |
+| Body font (an `S`-modal row) and the editor's font picker — any installed family, with its weight and italic | `styles-theming.md`, `editor-core.md` |
 | Content width (an `S`-modal row) — the second layout multiplier; `W` full-width is released when it is used | `styles-theming.md` |
 | Dark/light (`M`), style picker (`S`) with a per-style ⚙ `@user-vars` pane, `bunko.css` 文庫本 / `tategaki.css` 縦書き, section numbering (`N`), wide layout (`W`), `confidential:` / `watermark:` overlay | `styles-theming.md` |
 | Companion editor (`E`): CodeMirror 6, Vim, live preview, cursor-block highlight in the preview, cell mode, Office-table paste, autocomplete, fence / Marp templates, font zoom, ⚙ settings | `editor-*.md` |
@@ -112,7 +112,7 @@ A file with no owning doc is an anomaly.
 | `src/linkcard.rs` | ` ```linkcard ` metadata: OGP fetch + parse, charset decode, `%TEMP%\mdp-linkcard\` cache, the `/linkcard-img/` bytes | `rust-host.md`, `preview-blocks.md` |
 | `src/cdp_win.rs` | shared WebView2 DevTools-Protocol plumbing | `export.md` |
 | `src/pdf_win.rs` / `src/png_win.rs` | PDF via `Page.printToPDF` / PNG via `Page.captureScreenshot` | `export.md` |
-| `src/fonts_win.rs` | the installed font families (DirectWrite), served as JSON at `/system-fonts` to both windows' font pickers | `rust-host.md`, `styles-theming.md` |
+| `src/fonts_win.rs` | the installed font families and their real weights / italics (DirectWrite), served as JSON at `/system-fonts` to both windows' font pickers | `rust-host.md`, `styles-theming.md` |
 | `src/clipboard_win.rs` | Win32 clipboard behind the editor's `unnamedplus` yank/paste, and the preview's figure copy (`set_figure`) | `editor-keymaps.md`, `preview-blocks.md` |
 | `src/ime_win.rs` | IMM32 bridge (auto half-width on Vim NORMAL, caret tint) | `editor-core.md` |
 | `assets/index.html` | the preview UI. ~11k lines, ONE inline `<script>` | `preview-*.md`, `marp.md`, `styles-theming.md`, `i18n.md`, `export.md` |
@@ -311,8 +311,8 @@ than in a detail doc, so that a missed pointer is not fatal.
 
 ## Mirror implementations — change both sides
 
-Thirty-three pairs. **The thirteen with no machine check are the real invariant surface**; the
-twenty that are checked (or partly checked) can rely on the harness remembering.
+Thirty-four pairs. **The thirteen with no machine check are the real invariant surface**; the
+twenty-one that are checked (or partly checked) can rely on the harness remembering.
 
 | A | B | Checked by |
 |---|---|---|
@@ -348,6 +348,7 @@ twenty that are checked (or partly checked) can rely on the harness remembering.
 | `sidecar_path_for()` — `src/main.rs` (the WRITE path) | `__reviewSidecarPath()` — `assets/index.html` (the READ path; stem = name minus its last extension) | per-side only (`cargo test sidecar`, `reviewcheck.py`) |
 | `__FIG_ERROR_SEL` — `assets/index.html` | every engine's error-box class (`.tikz-error`, `.mermaid-error`, …) | partial (`reviewcheck.py` fails a mermaid figure) |
 | `__cssFontName()` — `assets/index.html` | `cssFontName()` — `tools/build-editor/editorPrefs.js` (which installed-font names may be interpolated into CSS) | per-side only (`keycheck.py`, `editorPrefs.test.mjs`) |
+| `__bodyFontFaces()` / `__fontWeightValue()` / `__FONT_WEIGHT_NAMES` — `assets/index.html` | `fontFacesOf()` / `fontWeightValue()` / `FONT_WEIGHT_NAMES` — `tools/build-editor/editorPrefs.js` (which weights a font is offered in, and their labels) | per-side only (`keycheck.py`, `editorPrefs.test.mjs`) |
 | `samples/` | the skill's committed snapshot — `.claude/skills/md-previewer-author/samples/` (the installer sources the repo's copy directly, so only the snapshot can drift) | ✅ `skillcheck.py` |
 
 ---
@@ -361,7 +362,7 @@ twenty that are checked (or partly checked) can rely on the harness remembering.
 | the figure save / copy — `__FIGURE_KINDS`, `__serializeFigureSvg`, `savefigure:`, `copyfigure:` (`__figurePngToDib`), and the batch (`__allFigures`, `savefigures:`) | `keycheck.py` (it decodes both payloads — the DOM digest cannot see any of this) |
 | the preview context menu's reach (`__nativeMenuWins`) or the history index (`__histCanGo`, `history.state.idx`) | `keycheck.py` (+ `tablecheck.py` for the `.table-editing` guard) |
 | `--md-font-scale` / `--md-width-scale`, a theme's base `font-size` or `max-width`, `with_hotkeys_zoom` | `keycheck.py` + `exportcheck.py` + `pdfcheck.py` (the scaled cases are the only ones that can see either) |
-| the font pickers — `src/fonts_win.rs`, `/system-fonts`, `setBodyFont()`, `--md-font-fallback`, the editor's `system:` keys | `keycheck.py` + `prefscheck.py` + `exportcheck.py` + `cargo test system_fonts` + `node editorPrefs.test.mjs` (the harness serves a fixed list; the 202-then-200 answer needs the real exe) |
+| the font pickers — `src/fonts_win.rs`, `/system-fonts`, `setBodyFont()`, `__bodyFontCss()`, `--md-font-fallback`, the editor's `system:` keys | `keycheck.py` + `prefscheck.py` + `exportcheck.py` + `cargo test system_fonts` + `node editorPrefs.test.mjs` (the harness serves a fixed list; the 202-then-200 answer needs the real exe) |
 | preview table edit mode | `python tools/preview-harness/tablecheck.py` + `node tools/preview-harness/table-model.test.cjs` |
 | review comments, the health check, `savesidecar:` / `--check` | `python tools/preview-harness/reviewcheck.py` + `cargo test sidecar` (the sidecar watcher and `--check` exit codes need the real exe) |
 | markwhen item editing — the `data-mw-*` stamps in `__mwBuildTimeline` / `__mwBuildCalendar`, `__mwFlatten`'s `idx`, the `__mw*` edit model, `__mwLocate` / `__mwCommit`, `#mw-edit-modal` | `python tools/preview-harness/markwhencheck.py` + `node tools/preview-harness/markwhen-edit.test.cjs` |

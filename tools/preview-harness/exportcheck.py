@@ -70,6 +70,8 @@ PROBE = """() => {
   return {
     writingMode: cs.writingMode,
     fontFamily: cs.fontFamily,
+    fontWeight: cs.fontWeight,
+    fontStyle: cs.fontStyle,
     fontSize: cs.fontSize,
     lineHeight: cs.lineHeight,
     height: cs.height,
@@ -142,7 +144,9 @@ def run_style(browser, base_url, doc, style, vertical, font_scale=None, width_sc
             % json.dumps(str(width_scale)))
     if body_font is not None:
         page.add_init_script(
-            "(() => { try { localStorage.setItem('bodyFont', %s); } catch (e) {} })()"
+            "(() => { try { localStorage.setItem('bodyFont', %s);"
+            " localStorage.setItem('bodyFontWeight', '300');"
+            " localStorage.setItem('bodyFontItalic', 'on'); } catch (e) {} })()"
             % json.dumps(body_font))
     page.goto(base_url + doc, wait_until="domcontentloaded")
     page.wait_for_function(
@@ -181,7 +185,9 @@ def run_style(browser, base_url, doc, style, vertical, font_scale=None, width_sc
     if body_font is not None:   # or the comparison below would hold vacuously
         check("the live preview is set in %s" % body_font,
               live["fontFamily"].strip('"').startswith(body_font), live["fontFamily"])
-    for key in ("writingMode", "textOrientation", "fontFamily", "fontSize",
+        check("...in weight 300 italic", (live["fontWeight"], live["fontStyle"]) == ("300", "italic"),
+              (live["fontWeight"], live["fontStyle"]))
+    for key in ("writingMode", "textOrientation", "fontFamily", "fontWeight", "fontStyle", "fontSize",
                 "lineHeight", "height", "maxWidth", "pageLines", "pages", "breaks", "nombre",
                 "rubyCount", "rtCount", "rtFontSize", "rtPosition", "rtMarginBlockStart"):
         check("%s survives the export (%s)" % (key, json.dumps(live[key], ensure_ascii=False)),
