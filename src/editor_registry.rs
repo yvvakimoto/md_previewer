@@ -297,6 +297,10 @@ pub fn spawn_editor_window(
     let webview = WebViewBuilder::new(window)?
         .with_custom_protocol("app".into(), move |request| {
             let path = request.uri().path();
+            // The installed font families, for the settings modal's font picker.
+            if path == "/system-fonts" {
+                return crate::system_fonts_response();
+            }
             let file_path = if path == "/" || path == "/editor.html" {
                 assets_dir_owned.join("editor.html")
             } else {

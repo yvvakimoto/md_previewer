@@ -116,7 +116,8 @@ def start_harness(port, repo_root, assets_dir):
     return httpd
 
 
-def run_style(browser, base_url, doc, style, vertical, font_scale=None, width_scale=None):
+def run_style(browser, base_url, doc, style, vertical, font_scale=None, width_scale=None,
+              body_font=None):
     """Build the artifact under `style`, load it back, and diff the two.
 
     `font_scale` seeds the body text multiplier (Ctrl +/-/0) and `width_scale`
@@ -139,6 +140,10 @@ def run_style(browser, base_url, doc, style, vertical, font_scale=None, width_sc
         page.add_init_script(
             "(() => { try { localStorage.setItem('widthScale', %s); } catch (e) {} })()"
             % json.dumps(str(width_scale)))
+    if body_font is not None:
+        page.add_init_script(
+            "(() => { try { localStorage.setItem('bodyFont', %s); } catch (e) {} })()"
+            % json.dumps(body_font))
     page.goto(base_url + doc, wait_until="domcontentloaded")
     page.wait_for_function(
         "() => { const p=document.getElementById('preview'); return p && p.children.length>0; }")
@@ -166,11 +171,16 @@ def run_style(browser, base_url, doc, style, vertical, font_scale=None, width_sc
         label += " @ %sx" % font_scale
     if width_scale is not None:
         label += " @ width %sx" % width_scale
+    if body_font is not None:
+        label += " @ " + body_font
     print("\n[%s]" % label)
     check("the artifact renders a #preview", art is not None, art)
     if art is None:
         ctx.close()
         return
+    if body_font is not None:   # or the comparison below would hold vacuously
+        check("the live preview is set in %s" % body_font,
+              live["fontFamily"].strip('"').startswith(body_font), live["fontFamily"])
     for key in ("writingMode", "textOrientation", "fontFamily", "fontSize",
                 "lineHeight", "height", "maxWidth", "pageLines", "pages", "breaks", "nombre",
                 "rubyCount", "rtCount", "rtFontSize", "rtPosition", "rtMarginBlockStart"):
@@ -605,6 +615,9 @@ def main():
             # inline axis under vertical-rl) rather than on max-width.
             run_style(browser, base, plain, None, False, width_scale=0.8)
             run_style(browser, base, vertical, "tategaki.css", True, width_scale=0.8)
+            # And the body font: #body-font-style is empty at the default too.
+            run_style(browser, base, plain, "classical.css", False, body_font="Impact")
+            run_style(browser, base, vertical, "tategaki.css", True, body_font="Impact")
             run_toc_width(browser, base, plain)
             # The editor's cursor tint: absent from the artifact, dead on paper.
             run_cursor_block(browser, base, plain)

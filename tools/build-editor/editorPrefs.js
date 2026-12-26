@@ -34,8 +34,8 @@ export function stepFontSize(cur, delta) {
 }
 
 // Monospace-ish stacks that all render Japanese acceptably. Only the `key` is
-// persisted, so entry.js's existing enum validator (readPref) can vet it and no
-// arbitrary CSS string can ever reach a style attribute.
+// persisted. An installed font outside this list is persisted as
+// `system:<family name>` instead (see systemFontName below).
 //
 // `labelKey` is an i18n key resolved at render time (the label must follow a
 // language switch). ⚠️ `stack` is NOT copy — "BIZ UDゴシック" there is a real
@@ -69,7 +69,50 @@ export function fontFamilyKeys() {
   return FONT_FAMILIES.map((f) => f.key);
 }
 
+// An installed font's name as a quoted CSS string, or '' when it is not a
+// plausible family name. Rejects rather than escapes: localStorage is
+// hand-editable, and no arbitrary CSS may reach a style attribute through it.
+// Mirror: __cssFontName() in assets/index.html.
+export function cssFontName(name) {
+  const s = typeof name === 'string' ? name.trim() : '';
+  return s && s.length <= 128 && !/["\\<>{};\u0000-\u001f\u007f]/.test(s) ? `"${s}"` : '';
+}
+
+export const SYSTEM_FONT_PREFIX = 'system:';
+
+// The family name inside a `system:` key, or '' for a preset key or junk.
+export function systemFontName(key) {
+  if (typeof key !== 'string' || !key.startsWith(SYSTEM_FONT_PREFIX)) return '';
+  const name = key.slice(SYSTEM_FONT_PREFIX.length).trim();
+  return cssFontName(name) ? name : '';
+}
+
+export function isFontKey(key) {
+  return fontFamilyKeys().indexOf(key) >= 0 || systemFontName(key) !== '';
+}
+
+// The `/system-fonts` list (src/fonts_win.rs) split into the picker's two groups.
+// `value` is the persisted key; `label` follows the UI language and is display
+// only.
+export function groupSystemFonts(list, lang) {
+  const out = { mono: [], other: [] };
+  for (const f of Array.isArray(list) ? list : []) {
+    if (!f || !cssFontName(f.name)) continue;
+    (f.mono ? out.mono : out.other).push({
+      value: SYSTEM_FONT_PREFIX + f.name,
+      label: (lang === 'ja' && f.ja) || f.name,
+    });
+  }
+  const byLabel = (a, b) => a.label.localeCompare(b.label, lang);
+  out.mono.sort(byLabel);
+  out.other.sort(byLabel);
+  return out;
+}
+
 export function fontStackOf(key) {
+  const name = systemFontName(key);
+  // The default stack stays behind it, for the kana a Latin-only font lacks.
+  if (name) return cssFontName(name) + ', ' + FONT_FAMILIES[0].stack;
   const hit = FONT_FAMILIES.find((f) => f.key === key);
   return (hit || FONT_FAMILIES[0]).stack;
 }

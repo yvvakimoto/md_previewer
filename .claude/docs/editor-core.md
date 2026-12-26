@@ -91,7 +91,7 @@ Opened by clicking the character count in the status bar — there is **no keybi
 
 ### 文字サイズ / フォント (font zoom)
 
-`Ctrl` + `=` / `-` / `0` and **`Ctrl`+ホイール** scale the **editing text only** — the CodeMirror content and its gutters. The status bar, the modals and the Vim ex prompt are chrome and stay at their fixed sizes (VS Code's model, and the reason `.cm-panels .cm-vim-panel`'s `font-size: 16px` in `editor.css` is deliberately left alone). Size is clamped to **9–32 px**, default **15**; font family is picked from a fixed list. Both persist (`editor:fontSize` — the file's only numeric pref — and `editor:fontFamily`). Pure logic lives in `tools/build-editor/editorPrefs.js`; the modal / status bar / localStorage stay in `entry.js`, the same split as `mdTable.js`.
+`Ctrl` + `=` / `-` / `0` and **`Ctrl`+ホイール** scale the **editing text only** — the CodeMirror content and its gutters. The status bar, the modals and the Vim ex prompt are chrome and stay at their fixed sizes (VS Code's model, and the reason `.cm-panels .cm-vim-panel`'s `font-size: 16px` in `editor.css` is deliberately left alone). Size is clamped to **9–32 px**, default **15**; font family is picked from four presets or from the installed fonts (below). Both persist (`editor:fontSize` — the file's only numeric pref — and `editor:fontFamily`). Pure logic lives in `tools/build-editor/editorPrefs.js`; the modal / status bar / localStorage stay in `entry.js`, the same split as `mdTable.js`.
 
 Four facts, each of which was verified rather than assumed and each of which a future edit can silently break:
 
@@ -103,6 +103,8 @@ Four facts, each of which was verified rather than assumed and each of which a f
 `Ctrl`+ホイール is an `EditorView.domEventHandlers({wheel})` that `preventDefault`s (one notch = one step, regardless of `deltaY`). There is no WebView2 browser zoom to fight: the editor's `WebViewBuilder` has no `.with_hotkeys_zoom()`, and wry defaults `zoom_hotkeys_enabled` to `false` → `SetIsZoomControlEnabled(false)`. The `preventDefault` is only to stop the scroll.
 
 The **cell-number gutter** (`.cm-cellNumbers .cm-gutterElement`) uses `font-size: 0.733em` (≈ the historical 11 px at 15 px) rather than a fixed px, so it tracks the text like the line numbers, which carry no `font-size` and already inherit it. Vim: `:fontsize 17` / `:fontsize +2` / `:fontsize -2` / `:fontsize` (reset).
+
+**Installed fonts.** The four presets are followed by two generated `<optgroup>`s, monospaced first, from `GET /system-fonts` (`rust-host.md`), fetched when the settings modal first opens. A preset persists as its key, an installed font as `system:<en-US family name>`; `isFontKey()` is the validator for both, and `cssFontName()` rejects any name that could leave the quoted CSS string (mirror: `__cssFontName()` in `assets/index.html`). The default stack stays behind the chosen family for the kana it may lack. The generated options carry no `data-i18n` (their labels come from the system), so `relabelChrome()` rebuilds them on a language switch.
 
 ### Status bar
 
@@ -129,7 +131,7 @@ Two non-obvious details:
 
 Every color is an existing `var(--…)` token, so `body.theme-dark` is inherited with no dark-specific rules — same approach as `.table-size-form`.
 
-All prefs persist via `localStorage` keys `editor:vim` (`on` / `off`), `editor:lineNumbers` (`absolute` / `relative` / `off`), `editor:theme` (`light` / `dark`), `editor:livePreview` (`on` / `off`), `editor:tableColHighlight` (`on` / `off`), `editor:tablePaste` (`on` / `off`), `editor:cellMode` (`on` / `off`), `editor:keyLayout` (`qwerty` / `dvorak`), `editor:fontSize` (a number — validated by `clampFontSize`, not the enum-only `readPref`) and `editor:fontFamily` (a key from `FONT_FAMILIES`, so the enum validator still applies and no arbitrary CSS string can ever be stored). ⚠ **One row of the modal does NOT persist under an `editor:`-prefixed key**: the cursor-block highlight uses the unprefixed, shared `cursorBlock` (`on` / `off`) because the preview is what reads it — see *Cursor-block highlight* above. Do not "fix" the inconsistency.
+All prefs persist via `localStorage` keys `editor:vim` (`on` / `off`), `editor:lineNumbers` (`absolute` / `relative` / `off`), `editor:theme` (`light` / `dark`), `editor:livePreview` (`on` / `off`), `editor:tableColHighlight` (`on` / `off`), `editor:tablePaste` (`on` / `off`), `editor:cellMode` (`on` / `off`), `editor:keyLayout` (`qwerty` / `dvorak`), `editor:fontSize` (a number — validated by `clampFontSize`, not the enum-only `readPref`) and `editor:fontFamily` (a key from `FONT_FAMILIES` or `system:<family>`, validated by `isFontKey`). ⚠ **One row of the modal does NOT persist under an `editor:`-prefixed key**: the cursor-block highlight uses the unprefixed, shared `cursorBlock` (`on` / `off`) because the preview is what reads it — see *Cursor-block highlight* above. Do not "fix" the inconsistency.
 
 ### IME (Windows) integration
 

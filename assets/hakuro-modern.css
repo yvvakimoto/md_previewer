@@ -89,6 +89,8 @@ body {
 #preview-container { background: var(--hk-bg); }
 
 #preview {
+    /* Glyphs missing from the font picked in the S modal come from here. */
+    --md-font-fallback: var(--hk-font-sans);
     /* rem is the ROOT font size, not #preview's, so this cap deliberately does
        NOT follow --md-font-scale — the 版面 keeps its width and a larger size
        just fits fewer characters per line, same as the baseline.
@@ -171,7 +173,7 @@ body {
 /* h5 / h6 stay sans — they’re used as small section labels, where the
    wider mincho weight reads as noise. */
 #preview h5 {
-    font-family: var(--hk-font-sans);
+    font-family: inherit;
     font-size: 0.85em;
     font-weight: 700;
     color: var(--hk-ink-3);
@@ -180,7 +182,7 @@ body {
 }
 
 #preview h6 {
-    font-family: var(--hk-font-sans);
+    font-family: inherit;
     font-size: 0.78em;
     font-weight: 600;
     color: var(--hk-ink-4);

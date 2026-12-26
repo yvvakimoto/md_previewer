@@ -242,6 +242,8 @@ export const I18N = {
   'ed.font.consolas':        { ja: 'Consolas', en: 'Consolas' },
   'ed.font.bizud':           { ja: 'BIZ UDゴシック', en: 'BIZ UDGothic' },
   'ed.font.yugothic':        { ja: '游ゴシック', en: 'Yu Gothic' },
+  'ed.font.groupMono':       { ja: '等幅フォント', en: 'Monospaced fonts' },
+  'ed.font.groupOther':      { ja: 'その他のフォント', en: 'Other fonts' },
 
   // ---- completion popup `detail` text ----
   'ed.complete.parentDir':   { ja: '親フォルダへ', en: 'Parent folder' },

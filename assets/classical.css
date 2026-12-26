@@ -54,6 +54,9 @@ body {
 #preview {
     background: var(--cl-bg-paper);
     color: var(--cl-ink);
+    /* S キーの「本文のフォント」で選ばれた書体に無い字を補うスタック
+       (index.html の applyBodyFont が後ろに連結する)。 */
+    --md-font-fallback: var(--cl-font-serif);
     font-family: var(--cl-font-serif);
     /* 本文サイズは --md-font-scale (Ctrl +/-/0) 経由。乗数にするだけで
      * 見出し・余白など em 由来の寸法がすべて相似に追従する。 */
