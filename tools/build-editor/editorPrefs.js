@@ -117,6 +117,41 @@ export function fontStackOf(key) {
   return (hit || FONT_FAMILIES[0]).stack;
 }
 
+// A CSS weight as a string, or '' (the font's regular) for anything else.
+export function fontWeightValue(v) {
+  const n = /^\d{1,4}$/.test(String(v == null ? '' : v)) ? Number(v) : 0;
+  return n >= 1 && n <= 1000 ? String(n) : '';
+}
+
+// The conventional names of the CSS weights. Terms, not copy: the same in both
+// UI languages. Mirror: __FONT_WEIGHT_NAMES in assets/index.html.
+export const FONT_WEIGHT_NAMES = {
+  100: 'Thin', 200: 'ExtraLight', 300: 'Light', 350: 'SemiLight', 400: 'Regular',
+  500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold', 900: 'Black',
+};
+export function fontWeightLabel(w) {
+  return w + (FONT_WEIGHT_NAMES[w] ? ' ' + FONT_WEIGHT_NAMES[w] : '');
+}
+
+// What the font behind `key` really offers: { weights: [300, 400, …], italic }.
+// For a preset that is its stack's first installed family plus its first Japanese
+// one, since a Latin face in front leaves the kana to the other. Empty until the
+// `/system-fonts` list has arrived. Mirror: __bodyFontFaces() in assets/index.html.
+export function fontFacesOf(list, key) {
+  const fonts = Array.isArray(list) ? list : [];
+  const find = (n) => fonts.find((f) =>
+    [f.name, f.ja].some((x) => x && x.toLowerCase() === n.toLowerCase()));
+  const own = systemFontName(key);
+  const names = own ? [own]
+    : fontStackOf(key).split(',').map((n) => n.trim().replace(/^"|"$/g, ''));
+  const hits = names.map(find).filter(Boolean);
+  const used = [hits[0], hits.find((f) => f.japanese)].filter(Boolean);
+  return {
+    weights: [...new Set(used.flatMap((f) => f.weights || []))].sort((a, b) => a - b),
+    italic: used.length > 0 && !!used[0].italic,
+  };
+}
+
 // `:fontsize` argument forms: absolute (`17`), relative (`+2` / `-2`), and
 // reset (`reset` / `default` / omitted). Returns the resulting px, or null when
 // the argument is present but unintelligible so the caller can report an error

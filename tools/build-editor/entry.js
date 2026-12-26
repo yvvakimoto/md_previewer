@@ -58,6 +58,7 @@ import {
   clampFontSize, stepFontSize, parseFontSizeArg,
   FONT_FAMILIES, FONT_FAMILY_DEFAULT, fontStackOf,
   isFontKey, systemFontName, groupSystemFonts,
+  fontWeightValue, fontWeightLabel, fontFacesOf,
   editorPrefsKeymap,
 } from './editorPrefs.js';
 import {
@@ -546,6 +547,20 @@ export function create(root, opts = {}) {
             </span>
           </div>
           <div class="settings-row">
+            <span class="settings-label"><span data-i18n="ed.settings.fontWeight"></span>
+              <span class="settings-hint" data-i18n="ed.settings.fontWeightHint"></span>
+            </span>
+            <span class="settings-control">
+              <select data-el="font-weight" data-i18n-attr="aria-label:ed.settings.fontWeight"></select>
+            </span>
+          </div>
+          <div class="settings-row">
+            <span class="settings-label"><span data-i18n="ed.settings.fontItalic"></span>
+              <span class="settings-hint" data-i18n="ed.settings.fontItalicHint"></span>
+            </span>
+            <span class="settings-control"><input type="checkbox" data-el="font-italic" data-i18n-attr="aria-label:ed.settings.fontItalic"></span>
+          </div>
+          <div class="settings-row">
             <span class="settings-label" data-i18n="ed.settings.theme"></span>
             <span class="settings-control">
               <span class="settings-seg" data-seg="theme">
@@ -634,6 +649,8 @@ export function create(root, opts = {}) {
       fontMinus: q('[data-act="font-minus"]'),
       fontPlus: q('[data-act="font-plus"]'),
       fontFamily: q('[data-el="font-family"]'),
+      fontWeight: q('[data-el="font-weight"]'),
+      fontItalic: q('[data-el="font-italic"]'),
       keyLayout: q('[data-el="key-layout"]'),
       vim: q('[data-el="vim"]'),
       cells: q('[data-el="cells"]'),
@@ -652,6 +669,8 @@ export function create(root, opts = {}) {
     q('[data-act="font-plus"]').addEventListener('click', () => zoomFont(+1, true));
     q('[data-act="font-reset"]').addEventListener('click', () => resetFont(true));
     settingsCtl.fontFamily.addEventListener('change', (e) => setFontFamily(e.target.value, true));
+    settingsCtl.fontWeight.addEventListener('change', (e) => setFontWeight(e.target.value));
+    settingsCtl.fontItalic.addEventListener('change', (e) => setFontItalic(e.target.checked));
     segButtons('theme').forEach((b) =>
       b.addEventListener('click', () => setTheme(b.dataset.val)));
     segButtons('lineNo').forEach((b) =>
@@ -718,6 +737,18 @@ export function create(root, opts = {}) {
     const o = new Option(name, fontFamilyState);
     o.dataset.systemFont = '';
     sel.insertBefore(o, sel.querySelector('optgroup'));
+  }
+  // Rebuilt on every settings refresh: the weights depend on the font, and the
+  // default's label on the language. A stored weight the font lacks is still shown.
+  function renderFontWeightOptions() {
+    const sel = settingsCtl.fontWeight;
+    const weights = fontFacesOf(systemFonts, fontFamilyState).weights;
+    const cur = Number(fontWeightState);
+    if (cur && !weights.includes(cur)) weights.push(cur);
+    sel.replaceChildren(new Option(t('ed.settings.fontWeightDefault'), ''),
+      ...weights.sort((a, b) => a - b).map((w) => new Option(fontWeightLabel(w), String(w))));
+    sel.value = fontWeightState;
+    sel.disabled = !cur && weights.length < 2;
   }
   function openSettings() {
     updateSettingsUI();
@@ -918,6 +949,8 @@ export function create(root, opts = {}) {
   const LS_CELLS = 'editor:cellMode';
   const LS_FONTSIZE = 'editor:fontSize';
   const LS_FONTFAMILY = 'editor:fontFamily';
+  const LS_FONTWEIGHT = 'editor:fontWeight';
+  const LS_FONTITALIC = 'editor:fontItalic';
   const LS_KEYLAYOUT = 'editor:keyLayout';
   // ⚠ UNPREFIXED, deliberately — the same break with the `editor:*` convention
   // the shared `uiLang` key makes, and for the same reason. Every key above is
@@ -952,6 +985,11 @@ export function create(root, opts = {}) {
     } catch (_) {}
     return FONT_FAMILY_DEFAULT;
   }
+  // '' = the font's regular; otherwise a CSS weight.
+  function readFontWeightPref() {
+    try { return fontWeightValue(localStorage.getItem(LS_FONTWEIGHT)); } catch (_) {}
+    return '';
+  }
   let vimState = readPref(LS_VIM, ['on', 'off'], 'off') === 'on';
   let lineNoState = readPref(LS_LN, ['absolute', 'relative', 'off'], 'absolute');
   let themeState = readPref(LS_THEME, ['light', 'dark'], 'light');
@@ -968,6 +1006,8 @@ export function create(root, opts = {}) {
   let cellState = readPref(LS_CELLS, ['on', 'off'], 'off') === 'on';
   let fontSizeState = readFontSizePref();
   let fontFamilyState = readFontFamilyPref();
+  let fontWeightState = readFontWeightPref();
+  let fontItalicState = readPref(LS_FONTITALIC, ['on', 'off'], 'off') === 'on';
   let keyLayoutState = readPref(LS_KEYLAYOUT, keyLayoutKeys(), DEFAULT_KEY_LAYOUT);
 
   const vimComp = new Compartment();
@@ -1000,6 +1040,8 @@ export function create(root, opts = {}) {
     const root = document.documentElement;
     root.style.setProperty('--editor-font-size', fontSizeState + 'px');
     root.style.setProperty('--editor-font-family', fontStackOf(fontFamilyState));
+    root.style.setProperty('--editor-font-weight', fontWeightState || 'normal');
+    root.style.setProperty('--editor-font-style', fontItalicState ? 'italic' : 'normal');
   }
 
   // Setters hand focus back to the editor so a status-bar click doesn't leave the
@@ -1038,6 +1080,8 @@ export function create(root, opts = {}) {
     settingsCtl.fontPlus.disabled = fontSizeState >= FONT_SIZE_MAX;
     ensureCurrentFontOption();
     settingsCtl.fontFamily.value = fontFamilyState;
+    renderFontWeightOptions();
+    settingsCtl.fontItalic.checked = fontItalicState;
     settingsCtl.keyLayout.value = keyLayoutState;
     settingsCtl.setSeg('theme', themeState);
     settingsCtl.setSeg('lineNo', lineNoState);
@@ -1157,6 +1201,7 @@ export function create(root, opts = {}) {
   function relabelChrome() {
     applyI18n(document);
     renderSystemFontOptions();
+    renderFontWeightOptions();
     updateMarpButtons();
     updateStatus();
   }
@@ -1207,11 +1252,36 @@ export function create(root, opts = {}) {
     if (!isFontKey(key)) return;
     fontFamilyState = key;
     try { localStorage.setItem(LS_FONTFAMILY, fontFamilyState); } catch (_) {}
+    // A weight the new font has no face for is dropped, or CSS matching would show
+    // a neighbour under the old label.
+    const has = fontFacesOf(systemFonts, key).weights;
+    if (fontWeightState && has.length && !has.includes(Number(fontWeightState))) {
+      fontWeightState = '';
+      try { localStorage.removeItem(LS_FONTWEIGHT); } catch (_) {}
+    }
     applyFontVars();
     // A different family means a different advance width, so re-measure too.
     if (view) view.requestMeasure();
     updateSettingsUI();
     if (!quiet) setTimeout(() => view.focus(), 0);
+  }
+  // Settings-modal only, hence no `quiet`: focus must stay on the control.
+  function setFontWeight(weight) {
+    fontWeightState = fontWeightValue(weight);
+    try {
+      if (fontWeightState) localStorage.setItem(LS_FONTWEIGHT, fontWeightState);
+      else localStorage.removeItem(LS_FONTWEIGHT);
+    } catch (_) {}
+    applyFontVars();
+    if (view) view.requestMeasure();
+    updateSettingsUI();
+  }
+  function setFontItalic(on) {
+    fontItalicState = !!on;
+    try { localStorage.setItem(LS_FONTITALIC, fontItalicState ? 'on' : 'off'); } catch (_) {}
+    applyFontVars();
+    if (view) view.requestMeasure();
+    updateSettingsUI();
   }
   // Cell mode's callback bundle: cells.js stays free of chrome (modals, body
   // classes, IPC), exactly like marpSlides.js / mdTable.js.
@@ -1773,6 +1843,8 @@ export function create(root, opts = {}) {
         '&': { height: '100%', fontSize: 'var(--editor-font-size, 15px)' },
         '.cm-scroller': {
           fontFamily: 'var(--editor-font-family, "Cascadia Code", "Source Han Code JP", "Yu Gothic UI", Consolas, monospace)',
+          fontWeight: 'var(--editor-font-weight, normal)',
+          fontStyle: 'var(--editor-font-style, normal)',
           lineHeight: '1.6',
         },
         '.cm-content': { padding: '12px 16px' },
