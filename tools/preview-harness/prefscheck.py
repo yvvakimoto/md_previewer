@@ -358,6 +358,22 @@ def main():
             check("font family changes", fam_after != fam_before, True)
             check("font family is persisted", ls("editor:fontFamily"), "consolas")
 
+            # Installed fonts, after the presets (serve.py's fixed SYSTEM_FONTS).
+            page.wait_for_function(
+                "() => document.querySelectorAll('[data-el=\"font-family\"] optgroup').length === 2")
+            check("installed fonts are grouped, monospaced first",
+                  page.evaluate(
+                      "() => [...document.querySelectorAll('[data-el=\"font-family\"] optgroup')]"
+                      ".map(g => [...g.children].map(o => o.value))"),
+                  [["system:Consolas", "system:MS Gothic"], ["system:Impact", "system:Yu Gothic"]])
+            page.select_option('[data-el="font-family"]', "system:MS Gothic")
+            page.wait_for_timeout(120)
+            check("an installed font reaches the editing area",
+                  page.evaluate(
+                      "() => getComputedStyle(document.querySelector('.cm-scroller')).fontFamily")
+                  .split(",")[0].strip('"'), "MS Gothic")
+            check("...and is persisted as a system: key", ls("editor:fontFamily"), "system:MS Gothic")
+
             # A pref the status bar never exposed before the consolidation.
             page.evaluate("() => document.querySelector('[data-el=\"table-paste\"]').click()")
             page.wait_for_timeout(120)

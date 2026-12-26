@@ -19,6 +19,8 @@ body {
 }
 
 #preview {
+    /* Glyphs missing from the font picked in the S modal come from here. */
+    --md-font-fallback: 'Georgia', 'Times New Roman', serif;
     background: #fbf6e8;
     color: #3b2f24;
     box-shadow: 0 2px 18px rgba(80, 50, 20, 0.08);
@@ -31,7 +33,8 @@ body {
 #preview h5,
 #preview h6 {
     color: #5a3a1b;
-    font-family: 'Georgia', serif;
+    /* The body face, by inheritance, so headings follow the S modal's font. */
+    font-family: inherit;
     /* 見出しには罫線を引かない — `---`（章区切り）と見分けがつかなくなるため。
        階層はサイズと余白で示す（基盤 CSS の見出しブロックのコメント参照）。
        h1 はかつて #b8965f の 2px 罫線を持っていたが、その最も強い罫線色は

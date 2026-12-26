@@ -56,7 +56,8 @@ import { tablePaste, plainPasteKeymap } from './tablePaste.js';
 import {
   FONT_SIZE_MIN, FONT_SIZE_MAX, FONT_SIZE_DEFAULT,
   clampFontSize, stepFontSize, parseFontSizeArg,
-  FONT_FAMILIES, FONT_FAMILY_DEFAULT, fontFamilyKeys, fontStackOf,
+  FONT_FAMILIES, FONT_FAMILY_DEFAULT, fontStackOf,
+  isFontKey, systemFontName, groupSystemFonts,
   editorPrefsKeymap,
 } from './editorPrefs.js';
 import {
@@ -669,8 +670,58 @@ export function create(root, opts = {}) {
   settingsModal.addEventListener('click', (e) => {
     if (e.target === settingsModal) closeSettings();
   });
+  // The installed fonts, listed after the presets in the font <select>. Fetched
+  // from the host (src/fonts_win.rs) when the modal first opens, never at boot; a
+  // failure leaves the presets alone and is retried on the next open.
+  // 202 = the host is still reading the font files; ask again, for up to 15 s.
+  let systemFonts = null;
+  let systemFontsLoading = false;
+  async function loadSystemFonts() {
+    if (systemFonts || systemFontsLoading) return;
+    systemFontsLoading = true;
+    try {
+      for (let i = 0; i < 100; i++) {
+        const r = await fetch('/system-fonts', { cache: 'no-store' });
+        if (r.status !== 202) {
+          const list = r.ok ? await r.json() : null;
+          if (Array.isArray(list) && list.length) systemFonts = list;
+          break;
+        }
+        await new Promise((res) => setTimeout(res, 150));
+      }
+    } catch (_) {}
+    systemFontsLoading = false;
+    if (systemFonts) { renderSystemFontOptions(); updateSettingsUI(); }
+  }
+  // Only the generated nodes are replaced: the preset options carry data-i18n and
+  // applyI18n() owns their text. The labels here follow the language too, which is
+  // why relabelChrome() calls this again.
+  function renderSystemFontOptions() {
+    const sel = settingsCtl.fontFamily;
+    sel.querySelectorAll('[data-system-font]').forEach((el) => el.remove());
+    const groups = groupSystemFonts(systemFonts, getLang());
+    for (const [key, items] of [['ed.font.groupMono', groups.mono], ['ed.font.groupOther', groups.other]]) {
+      if (!items.length) continue;
+      const g = document.createElement('optgroup');
+      g.dataset.systemFont = '';
+      g.label = t(key);
+      for (const it of items) g.appendChild(new Option(it.label, it.value));
+      sel.appendChild(g);
+    }
+  }
+  // A selected font that is not in the list (uninstalled, or the list has not
+  // arrived) still gets an option, or the control would show blank.
+  function ensureCurrentFontOption() {
+    const sel = settingsCtl.fontFamily;
+    const name = systemFontName(fontFamilyState);
+    if (!name || Array.from(sel.options).some((o) => o.value === fontFamilyState)) return;
+    const o = new Option(name, fontFamilyState);
+    o.dataset.systemFont = '';
+    sel.insertBefore(o, sel.querySelector('optgroup'));
+  }
   function openSettings() {
     updateSettingsUI();
+    loadSystemFonts();
     document.body.classList.add('status-pinned');
     settingsModal.style.display = 'flex';
   }
@@ -893,6 +944,14 @@ export function create(root, opts = {}) {
     } catch (_) {}
     return FONT_SIZE_DEFAULT;
   }
+  // Likewise not an enum: besides the preset keys it may be `system:<family>`.
+  function readFontFamilyPref() {
+    try {
+      const v = localStorage.getItem(LS_FONTFAMILY);
+      if (isFontKey(v)) return v;
+    } catch (_) {}
+    return FONT_FAMILY_DEFAULT;
+  }
   let vimState = readPref(LS_VIM, ['on', 'off'], 'off') === 'on';
   let lineNoState = readPref(LS_LN, ['absolute', 'relative', 'off'], 'absolute');
   let themeState = readPref(LS_THEME, ['light', 'dark'], 'light');
@@ -908,7 +967,7 @@ export function create(root, opts = {}) {
   let tablePasteState = readPref(LS_TABLEPASTE, ['on', 'off'], 'on') === 'on';
   let cellState = readPref(LS_CELLS, ['on', 'off'], 'off') === 'on';
   let fontSizeState = readFontSizePref();
-  let fontFamilyState = readPref(LS_FONTFAMILY, fontFamilyKeys(), FONT_FAMILY_DEFAULT);
+  let fontFamilyState = readFontFamilyPref();
   let keyLayoutState = readPref(LS_KEYLAYOUT, keyLayoutKeys(), DEFAULT_KEY_LAYOUT);
 
   const vimComp = new Compartment();
@@ -977,6 +1036,7 @@ export function create(root, opts = {}) {
     settingsCtl.fontValue.textContent = fontSizeState + 'px';
     settingsCtl.fontMinus.disabled = fontSizeState <= FONT_SIZE_MIN;
     settingsCtl.fontPlus.disabled = fontSizeState >= FONT_SIZE_MAX;
+    ensureCurrentFontOption();
     settingsCtl.fontFamily.value = fontFamilyState;
     settingsCtl.keyLayout.value = keyLayoutState;
     settingsCtl.setSeg('theme', themeState);
@@ -1096,6 +1156,7 @@ export function create(root, opts = {}) {
   // leave all of it stale.
   function relabelChrome() {
     applyI18n(document);
+    renderSystemFontOptions();
     updateMarpButtons();
     updateStatus();
   }
@@ -1143,7 +1204,7 @@ export function create(root, opts = {}) {
     setFontSize(FONT_SIZE_DEFAULT, quiet);
   }
   function setFontFamily(key, quiet) {
-    if (fontFamilyKeys().indexOf(key) < 0) return;
+    if (!isFontKey(key)) return;
     fontFamilyState = key;
     try { localStorage.setItem(LS_FONTFAMILY, fontFamilyState); } catch (_) {}
     applyFontVars();

@@ -69,7 +69,10 @@
      * height に天地の余白が食い込み、その分だけ字数が減る。 */
     box-sizing: content-box;
 
-    font-family: var(--bunko-font, "Yu Mincho", "YuMincho", "MS Mincho", "ＭＳ 明朝", serif);
+    /* S キーの「本文のフォント」で選ばれた書体に無い字を補うスタック
+       (index.html の applyBodyFont が後ろに連結する)。 */
+    --md-font-fallback: var(--bunko-font, "Yu Mincho", "YuMincho", "MS Mincho", "ＭＳ 明朝", serif);
+    font-family: var(--md-font-fallback);
     /* ⚠ --md-font-scale (Ctrl +/-/0 の本文拡大率) は意図的に掛けていない。
      * 文庫の版面は px ではなく「39字 × 16行」という字数で定義されており、
      * PDF 出力では __verticalPrepareForPdf が --md-print-scale を

@@ -24,9 +24,10 @@ clipboard-win = "5"
 # `WebViewExtWindows::controller()` matches (used by src/pdf_win.rs for PDF export).
 webview2-com = "0.19"
 # `Win32_Networking_WinHttp` powers src/http_win.rs (the GitHub Releases update
-# source). Features are additive, so listing them here cannot take anything away
+# source); `Win32_Graphics_DirectWrite` powers src/fonts_win.rs (the installed-font
+# list). Features are additive, so listing them here cannot take anything away
 # from webview2-com; the 0.39 pin above must NOT be raised.
-windows = { version = "0.39", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Networking_WinHttp"] }
+windows = { version = "0.39", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_DirectWrite", "Win32_Networking_WinHttp"] }
 
 [build-dependencies]
 embed-resource = "2"

@@ -46,6 +46,15 @@ from urllib.parse import urlsplit, parse_qs, unquote
 _STATE_LOCK = threading.Lock()
 CURRENT_BASE = None  # type: str | None
 
+# Stand-in for the host's /system-fonts answer (src/fonts_win.rs). Every family
+# here ships with Windows.
+SYSTEM_FONTS = [
+    {"name": "Consolas", "japanese": False, "mono": True},
+    {"name": "Impact", "japanese": False, "mono": False},
+    {"name": "MS Gothic", "ja": "ＭＳ ゴシック", "japanese": True, "mono": True},
+    {"name": "Yu Gothic", "ja": "游ゴシック", "japanese": True, "mono": False},
+]
+
 # Extra MIME types beyond what the stdlib knows (mirrors get_mime_type in main.rs).
 EXTRA_MIME = {
     ".md": "text/markdown; charset=utf-8",
@@ -267,6 +276,12 @@ class Handler(BaseHTTPRequestHandler):
 
         if path.startswith("/userfile/"):
             return self._serve_userfile(path[len("/userfile/"):])
+
+        if path == "/system-fonts":
+            # The host's installed-font list (src/fonts_win.rs). A fixed sample, so
+            # a check does not depend on which fonts this machine has.
+            return self._send_bytes(json.dumps(SYSTEM_FONTS).encode("utf-8"),
+                                    mime="application/json; charset=utf-8")
 
         if path.startswith("/__log"):
             return self._send_text("ok")  # swallow forensic logging fetches
