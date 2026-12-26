@@ -24,6 +24,8 @@ mod cdp_win;
 mod clipboard_win;
 mod editor_registry;
 #[cfg(windows)]
+mod fonts_win;
+#[cfg(windows)]
 mod http_win;
 mod ime_win;
 mod inspector_registry;
@@ -686,6 +688,26 @@ pub(crate) fn http_date_from_secs(secs: i64) -> String {
         mi,
         sec
     )
+}
+
+/// The `/system-fonts` route, shared by the preview's and the editor's `app://`
+/// handlers: a JSON array of `fonts_win::FontFamily`, or 202 while the list is
+/// still being built (the page asks again).
+pub(crate) fn system_fonts_response() -> wry::Result<Response<std::borrow::Cow<'static, [u8]>>> {
+    #[cfg(windows)]
+    let list = fonts_win::json();
+    #[cfg(not(windows))]
+    let list: Option<&'static [u8]> = Some(b"[]");
+    let (status, body) = match list {
+        Some(json) => (200, json),
+        None => (202, &b""[..]),
+    };
+    Ok(Response::builder()
+        .status(status)
+        .header("Content-Type", "application/json")
+        .header("Access-Control-Allow-Origin", "*")
+        .body(body.into())
+        .unwrap())
 }
 
 // Determine MIME type based on file extension
@@ -2128,6 +2150,12 @@ fn main() -> wry::Result<()> {
                     .header("Access-Control-Allow-Origin", "*")
                     .body(Vec::<u8>::new().into())
                     .unwrap());
+            }
+
+            // The installed font families, for the S modal's 本文のフォント row. The
+            // editor's own handler serves the same route.
+            if path == "/system-fonts" {
+                return system_fonts_response();
             }
 
             // ```linkcard thumbnails, downloaded by `linkcard::resolve` into the

@@ -10,6 +10,7 @@ import {
   FONT_SIZE_MIN, FONT_SIZE_MAX, FONT_SIZE_DEFAULT,
   clampFontSize, stepFontSize, parseFontSizeArg,
   FONT_FAMILIES, FONT_FAMILY_DEFAULT, fontFamilyKeys, fontStackOf,
+  cssFontName, isFontKey, systemFontName, groupSystemFonts,
   editorPrefsKeymap,
 } from './editorPrefs.js';
 
@@ -79,6 +80,33 @@ eq('known key resolves', fontStackOf('consolas'), FONT_FAMILIES[1].stack);
 // so an existing user sees no change until they opt in.
 eq('default stack unchanged', fontStackOf(FONT_FAMILY_DEFAULT),
    '"Cascadia Code", "Source Han Code JP", "Yu Gothic UI", Consolas, monospace');
+
+// ---------- installed (system) fonts ----------
+eq('system key resolves, default stack behind it', fontStackOf('system:Meiryo UI'),
+   '"Meiryo UI", ' + FONT_FAMILIES[0].stack);
+eq('system key is accepted', isFontKey('system:Meiryo UI'), true);
+eq('preset key is accepted', isFontKey('consolas'), true);
+eq('bare family name is not a key', isFontKey('Meiryo UI'), false);
+eq('null is not a key', isFontKey(null), false);
+eq('empty system key is not a key', isFontKey('system:  '), false);
+eq('preset has no system name', systemFontName('consolas'), '');
+// localStorage is hand-editable: nothing may escape the quoted string.
+for (const bad of ['a"b', 'a\\b', 'a;b', 'a{b', 'a}b', '</style>', 'a\nb', 'x'.repeat(129)]) {
+  eq('rejected name ' + JSON.stringify(bad.slice(0, 12)), cssFontName(bad), '');
+  eq('...falls back to the default stack', fontStackOf('system:' + bad), FONT_FAMILIES[0].stack);
+}
+const fonts = [
+  { name: 'MS Gothic', ja: 'ＭＳ ゴシック', japanese: true, mono: true },
+  { name: 'Arial', japanese: false, mono: false },
+];
+eq('grouped by pitch, ja label', JSON.stringify(groupSystemFonts(fonts, 'ja')), JSON.stringify({
+  mono: [{ value: 'system:MS Gothic', label: 'ＭＳ ゴシック' }],
+  other: [{ value: 'system:Arial', label: 'Arial' }],
+}));
+eq('en label, same value', JSON.stringify(groupSystemFonts(fonts, 'en').mono),
+   JSON.stringify([{ value: 'system:MS Gothic', label: 'MS Gothic' }]));
+eq('a missing list is empty groups', JSON.stringify(groupSystemFonts(null, 'ja')),
+   JSON.stringify({ mono: [], other: [] }));
 
 // ---------- keymap ----------
 let hits = [];

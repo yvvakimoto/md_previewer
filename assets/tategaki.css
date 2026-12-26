@@ -36,8 +36,11 @@
     padding: 32px 40px;
 
     /* 和文フォント — Windows 標準で完結する明朝体優先 */
-    font-family: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN",
-                 "Noto Serif JP", "MS Mincho", "ＭＳ 明朝", serif;
+    /* S キーの「本文のフォント」で選ばれた書体に無い字を補うスタック
+       (index.html の applyBodyFont が後ろに連結する)。 */
+    --md-font-fallback: "Yu Mincho", "YuMincho", "Hiragino Mincho ProN",
+                        "Noto Serif JP", "MS Mincho", "ＭＳ 明朝", serif;
+    font-family: var(--md-font-fallback);
     /* 既定値は従来のハードコード値と同一。末尾の @user-vars で宣言してあるので
      * S キーのスタイル一覧の ⚙ から変更できる。
      * --md-font-scale (Ctrl +/-/0 の本文拡大率) とは乗算で合成する ――

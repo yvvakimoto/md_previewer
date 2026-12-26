@@ -631,6 +631,74 @@ def main():
             page.evaluate("() => applyUserStyle(null)")
             shoot.wait_for_render(page)
 
+            # ---------- body font (S modal 本文のフォント) ----------
+            # The list is serve.py's fixed SYSTEM_FONTS. After the 版面 assertions
+            # above for the same reason the width block is.
+            def bf_family(sel="#preview"):
+                return page.evaluate(
+                    "(s) => getComputedStyle(document.querySelector(s)).fontFamily", sel)
+            def bf_stored():
+                return page.evaluate("() => localStorage.getItem('bodyFont')")
+            bf_default = bf_family()
+            press(page, "s")
+            page.wait_for_function("() => document.querySelectorAll('#body-font-select optgroup').length === 2")
+            check("the font list is grouped, Japanese first, under localized names",
+                  page.evaluate(
+                      "() => [...document.querySelectorAll('#body-font-select optgroup')]"
+                      ".map(g => [...g.children].map(o => o.value + '=' + o.textContent))"),
+                  [["MS Gothic=ＭＳ ゴシック", "Yu Gothic=游ゴシック"],
+                   ["Consolas=Consolas", "Impact=Impact"]])
+            check("...starting on the style's own face",
+                  page.evaluate("() => document.getElementById('body-font-select').value"), "")
+            page.select_option("#body-font-select", "Impact")
+            page.wait_for_timeout(150)
+            check("picking a font puts it first in the body stack",
+                  bf_family().split(",")[0].strip('"'), "Impact")
+            check("...persisted by family name", bf_stored(), "Impact")
+            check("...with the baseline stack behind it",
+                  "Segoe UI" in bf_family(), True)
+            check("...and code keeps its monospace face",
+                  page.evaluate(
+                      "() => { const c = document.createElement('code');"
+                      " document.getElementById('preview').appendChild(c);"
+                      " const f = getComputedStyle(c).fontFamily; c.remove(); return f; }")
+                  .startswith("Consolas"), True)
+            # Type-ahead in the list must not reach the single-key shortcuts.
+            dark = page.evaluate("() => document.body.classList.contains('dark-mode')")
+            page.focus("#body-font-select")
+            page.keyboard.press("m")
+            page.wait_for_timeout(100)
+            check("type-ahead in the font list does not toggle the theme",
+                  page.evaluate("() => document.body.classList.contains('dark-mode')"), dark)
+            page.evaluate("() => setBodyFont('Impact')")
+            page.evaluate("async () => { await applyUserStyle('tategaki.css'); }")
+            shoot.wait_for_render(page)
+            page.wait_for_timeout(200)
+            check("under a theme the pick still wins, with the theme's own stack behind it",
+                  [s.strip().strip('"') for s in bf_family().split(",")][:2], ["Impact", "Yu Mincho"])
+            page.evaluate("async () => { await applyUserStyle('bunko.css'); }")
+            shoot.wait_for_render(page)
+            page.wait_for_timeout(200)
+            check("bunko takes the font without its 版面 moving",
+                  [bf_family().split(",")[0].strip('"'), cw_height()], ["Impact", "663px"])
+            page.evaluate("() => applyUserStyle(null)")
+            shoot.wait_for_render(page)
+            page.evaluate("() => setBodyFont('x\"; } body { display: none')")
+            page.wait_for_timeout(100)
+            check("a name that could leave the CSS string is refused",
+                  [bf_stored(), bf_family()], [None, bf_default])
+            page.evaluate("() => setBodyFont('No Such Font')")
+            check("an uninstalled font is still shown as the current choice",
+                  page.evaluate("() => document.getElementById('body-font-select').value"),
+                  "No Such Font")
+            page.evaluate("() => document.querySelector('[data-act=\"body-font-reset\"]').click()")
+            page.wait_for_timeout(100)
+            check("reset returns to the style's own face", [bf_stored(), bf_family()],
+                  [None, bf_default])
+            check("...leaving nothing for the export to carry",
+                  page.evaluate("() => document.getElementById('body-font-style').textContent"), "")
+            press(page, "Escape")
+
             press(page, "h")
             check("H opens the help modal",
                   page.evaluate("() => !!document.querySelector('#help-modal.visible')"), True)
