@@ -17,9 +17,9 @@ use serde::Serialize;
 use windows::core::{Interface, PCWSTR};
 use windows::Win32::Foundation::BOOL;
 use windows::Win32::Graphics::DirectWrite::{
-    DWriteCreateFactory, IDWriteFactory, IDWriteFont, IDWriteFontFace,
-    IDWriteLocalizedStrings,
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+    DWriteCreateFactory, IDWriteFactory, IDWriteFont, IDWriteFontFace, IDWriteFontFamily,
+    IDWriteLocalizedStrings, DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_SIMULATIONS_NONE,
+    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
     DWRITE_FONT_WEIGHT_NORMAL, DWRITE_GLYPH_METRICS,
 };
 
@@ -34,6 +34,10 @@ pub struct FontFamily {
     pub japanese: bool,
     /// Latin glyphs share one advance width.
     pub mono: bool,
+    /// The CSS weights the family really has a face for, ascending.
+    pub weights: Vec<i32>,
+    /// Has a designed italic or oblique; without one the webview slants the upright.
+    pub italic: bool,
 }
 
 /// The `/system-fonts` body, or `None` while it is still being built.
@@ -92,7 +96,10 @@ fn enumerate() -> windows::core::Result<Vec<FontFamily>> {
             }
             let ja = localized(&names, "ja-jp").filter(|j| *j != name);
             let Ok(face) = font.CreateFontFace() else { continue };
+            let (weights, italic) = faces(&family, &font);
             out.push(FontFamily {
+                weights,
+                italic,
                 japanese: has(&font, 'あ') && declares_jis(&face),
                 mono: is_mono(&face),
                 name,
@@ -102,6 +109,28 @@ fn enumerate() -> windows::core::Result<Vec<FontFamily>> {
     }
     out.sort_by_key(|f| f.name.to_lowercase());
     Ok(out)
+}
+
+/// The family's own weights, and whether it has a slanted design. ⚠ DirectWrite
+/// also lists faces it would synthesize (a bold or an oblique for every family);
+/// those are skipped. So are the other widths of a family such as Bahnschrift: the
+/// pickers set no `font-stretch`, so a weight that exists only condensed would
+/// never be shown.
+unsafe fn faces(family: &IDWriteFontFamily, regular: &IDWriteFont) -> (Vec<i32>, bool) {
+    let stretch = regular.GetStretch();
+    let mut weights = vec![regular.GetWeight().0];
+    let mut italic = false;
+    for i in 0..family.GetFontCount() {
+        let Ok(font) = family.GetFont(i) else { continue };
+        if font.GetSimulations() != DWRITE_FONT_SIMULATIONS_NONE || font.GetStretch() != stretch {
+            continue;
+        }
+        weights.push(font.GetWeight().0);
+        italic |= font.GetStyle() != DWRITE_FONT_STYLE_NORMAL;
+    }
+    weights.sort_unstable();
+    weights.dedup();
+    (weights, italic)
 }
 
 unsafe fn has(font: &IDWriteFont, c: char) -> bool {
@@ -179,6 +208,13 @@ mod tests {
         assert!(find("Consolas").expect("Consolas").mono);
         assert!(!find("Segoe UI").expect("Segoe UI").mono);
         assert!(!find("Consolas").unwrap().japanese);
+        let consolas = find("Consolas").unwrap();
+        assert_eq!((consolas.weights.as_slice(), consolas.italic), (&[400, 700][..], true));
+        assert!(find("Segoe UI").unwrap().weights.contains(&300));
+        // One upright face: a synthesized bold or oblique must not be reported.
+        let impact = find("Impact").expect("Impact");
+        assert_eq!((impact.weights.as_slice(), impact.italic), (&[400][..], false));
+        assert!(list.iter().all(|f| f.weights.iter().all(|w| (1..=1000).contains(w))));
         // Optional Windows features, so only checked where installed.
         for (name, japanese) in [("MS Gothic", true), ("Yu Gothic UI", true),
                                  ("SimSun", false), ("Malgun Gothic", false)] {

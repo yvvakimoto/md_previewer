@@ -670,7 +670,7 @@ def main():
             page.wait_for_timeout(100)
             check("type-ahead in the font list does not toggle the theme",
                   page.evaluate("() => document.body.classList.contains('dark-mode')"), dark)
-            page.evaluate("() => setBodyFont('Impact')")
+            page.evaluate("() => setBodyFont({ name: 'Impact' })")
             page.evaluate("async () => { await applyUserStyle('tategaki.css'); }")
             shoot.wait_for_render(page)
             page.wait_for_timeout(200)
@@ -683,11 +683,11 @@ def main():
                   [bf_family().split(",")[0].strip('"'), cw_height()], ["Impact", "663px"])
             page.evaluate("() => applyUserStyle(null)")
             shoot.wait_for_render(page)
-            page.evaluate("() => setBodyFont('x\"; } body { display: none')")
+            page.evaluate("() => setBodyFont({ name: 'x\"; } body { display: none' })")
             page.wait_for_timeout(100)
             check("a name that could leave the CSS string is refused",
                   [bf_stored(), bf_family()], [None, bf_default])
-            page.evaluate("() => setBodyFont('No Such Font')")
+            page.evaluate("() => setBodyFont({ name: 'No Such Font' })")
             check("an uninstalled font is still shown as the current choice",
                   page.evaluate("() => document.getElementById('body-font-select').value"),
                   "No Such Font")
@@ -695,6 +695,77 @@ def main():
             page.wait_for_timeout(100)
             check("reset returns to the style's own face", [bf_stored(), bf_family()],
                   [None, bf_default])
+            # Weight and italic, in the same row.
+            def bf_opts():
+                return page.evaluate(
+                    "() => { const w = document.getElementById('body-font-weight');"
+                    " return [[...w.options].map(o => o.value + '=' + o.textContent).slice(1),"
+                    " w.value, w.disabled,"
+                    " document.getElementById('body-font-italic-label').textContent"
+                    " === t('style.bodyFontItalicSynth')]; }")
+            # (weight, style) of nodes appended to #preview, so the result does not
+            # depend on what the sample document happens to contain.
+            def bf_probe():
+                return page.evaluate("""() => {
+                    const d = document.createElement('div');
+                    d.innerHTML = '<p>a<em>b</em><code>c</code><strong><code>d</code></strong></p>'
+                        + '<h2>e<em>f</em></h2><pre>g</pre><svg><text>h</text></svg>';
+                    document.getElementById('preview').appendChild(d);
+                    const out = {};
+                    for (const s of ['p', 'p > em', 'p > code', 'strong', 'strong > code', 'h2', 'h2 > em',
+                                     'pre', 'svg > text']) {
+                        const c = getComputedStyle(d.querySelector(s));
+                        out[s] = c.fontWeight + ' ' + c.fontStyle;
+                    }
+                    d.remove();
+                    return out;
+                }""")
+            bf_base = bf_probe()
+            page.select_option("#body-font-select", "MS Gothic")
+            check("a font with one weight offers no choice, and says its italic is synthesized",
+                  bf_opts(), [["400=400 Regular"], "", True, True])
+            page.select_option("#body-font-select", "Consolas")
+            check("...one with a real italic does not", bf_opts()[2:], [False, False])
+            page.select_option("#body-font-select", "Yu Gothic")
+            check("the weights listed are the font's own", bf_opts()[0],
+                  ["300=300 Light", "400=400 Regular", "500=500 Medium", "700=700 Bold"])
+            page.select_option("#body-font-weight", "300")
+            page.wait_for_timeout(100)
+            check("a weight reaches the text but not code, headings, bold or figures",
+                  bf_probe(), {**bf_base, "p": "300 normal", "p > em": "300 italic"})
+            page.check("#body-font-italic")
+            page.wait_for_timeout(100)
+            check("italic does too, and emphasis inside it turns upright",
+                  bf_probe(), {**bf_base, "p": "300 italic", "p > em": "300 normal",
+                                "strong": "700 italic"})
+            check("both are persisted",
+                  page.evaluate("() => [localStorage.bodyFontWeight, localStorage.bodyFontItalic]"),
+                  ["300", "on"])
+            page.select_option("#body-font-select", "Consolas")
+            check("a weight the next font lacks is dropped",
+                  [bf_opts()[1], page.evaluate("() => localStorage.getItem('bodyFontWeight')")],
+                  ["", None])
+            page.evaluate("() => setBodyFont({ weight: '400;} body{display:none' })")
+            check("a weight that is not a number is refused",
+                  page.evaluate("() => bodyFont.weight"), "")
+            page.evaluate("() => document.querySelector('[data-act=\"body-font-reset\"]').click()")
+            page.wait_for_timeout(100)
+            check("reset clears weight and italic too",
+                  [bf_probe(), page.evaluate(
+                      "() => ['bodyFont', 'bodyFontWeight', 'bodyFontItalic']"
+                      ".map(k => localStorage.getItem(k))")],
+                  [bf_base, [None, None, None]])
+            page.evaluate("async () => { await applyUserStyle('tategaki.css'); }")
+            shoot.wait_for_render(page)
+            page.evaluate("() => __updateBodyFontUI()")
+            check("with no font chosen, the style's own stack decides the weights",
+                  page.evaluate("() => __bodyFontFaces().weights"),
+                  page.evaluate(
+                      "() => { const s = getComputedStyle(document.getElementById('preview')).fontFamily;"
+                      " return /Yu Gothic/.test(s) ? [300, 400, 500, 700]"
+                      " : /MS Gothic/.test(s) ? [400] : []; }"))
+            page.evaluate("() => applyUserStyle(null)")
+            shoot.wait_for_render(page)
             check("...leaving nothing for the export to carry",
                   page.evaluate("() => document.getElementById('body-font-style').textContent"), "")
             press(page, "Escape")

@@ -374,6 +374,33 @@ def main():
                   .split(",")[0].strip('"'), "MS Gothic")
             check("...and is persisted as a system: key", ls("editor:fontFamily"), "system:MS Gothic")
 
+            # Weight and italic. MS Gothic has a single weight, Yu Gothic four.
+            def fw():
+                return page.evaluate(
+                    "() => { const w = document.querySelector('[data-el=\"font-weight\"]');"
+                    " const c = getComputedStyle(document.querySelector('.cm-line'));"
+                    " return [[...w.options].map(o => o.value), w.value, w.disabled,"
+                    " c.fontWeight, c.fontStyle]; }")
+            check("a single-weight font offers no weight", fw(),
+                  [["", "400"], "", True, "400", "normal"])
+            page.select_option('[data-el="font-family"]', "system:Yu Gothic")
+            page.select_option('[data-el="font-weight"]', "500")
+            page.check('[data-el="font-italic"]')
+            page.wait_for_timeout(120)
+            check("weight and italic reach the editing area", fw(),
+                  [["", "300", "400", "500", "700"], "500", False, "500", "italic"])
+            check("...and are persisted", [ls("editor:fontWeight"), ls("editor:fontItalic")],
+                  ["500", "on"])
+            check("...without touching the chrome", page.evaluate(
+                "() => { const c = getComputedStyle(document.querySelector('.settings-label'));"
+                " return [c.fontWeight, c.fontStyle]; }"), ["400", "normal"])
+            page.select_option('[data-el="font-family"]', "system:MS Gothic")
+            page.uncheck('[data-el="font-italic"]')
+            page.wait_for_timeout(120)
+            check("a weight the next font lacks is dropped",
+                  [fw(), ls("editor:fontWeight")],
+                  [[["", "400"], "", True, "400", "normal"], None])
+
             # A pref the status bar never exposed before the consolidation.
             page.evaluate("() => document.querySelector('[data-el=\"table-paste\"]').click()")
             page.wait_for_timeout(120)

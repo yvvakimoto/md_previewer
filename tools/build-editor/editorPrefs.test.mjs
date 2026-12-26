@@ -11,6 +11,7 @@ import {
   clampFontSize, stepFontSize, parseFontSizeArg,
   FONT_FAMILIES, FONT_FAMILY_DEFAULT, fontFamilyKeys, fontStackOf,
   cssFontName, isFontKey, systemFontName, groupSystemFonts,
+  fontWeightValue, fontWeightLabel, fontFacesOf,
   editorPrefsKeymap,
 } from './editorPrefs.js';
 
@@ -105,6 +106,25 @@ eq('grouped by pitch, ja label', JSON.stringify(groupSystemFonts(fonts, 'ja')), 
 }));
 eq('en label, same value', JSON.stringify(groupSystemFonts(fonts, 'en').mono),
    JSON.stringify([{ value: 'system:MS Gothic', label: 'MS Gothic' }]));
+const faced = [
+  { name: 'Consolas', japanese: false, weights: [400, 700], italic: true },
+  { name: 'BIZ UDGothic', ja: 'BIZ UDゴシック', japanese: true, weights: [400, 700], italic: false },
+  { name: 'Yu Gothic UI', japanese: true, weights: [300, 350, 400, 600, 700], italic: false },
+];
+eq('an installed font offers its own weights only',
+  JSON.stringify(fontFacesOf(faced, 'system:Consolas')), JSON.stringify({ weights: [400, 700], italic: true }));
+eq('a preset adds the Japanese font behind its Latin one',
+  JSON.stringify(fontFacesOf(faced, 'consolas')), JSON.stringify({ weights: [300, 350, 400, 600, 700], italic: true }));
+eq('a preset led by a Japanese font stops there',
+  JSON.stringify(fontFacesOf(faced, 'bizud')), JSON.stringify({ weights: [400, 700], italic: false }));
+eq('no list, no weights', JSON.stringify(fontFacesOf(null, 'consolas')), JSON.stringify({ weights: [], italic: false }));
+eq('an unlisted font has no weights', fontFacesOf(faced, 'system:Nope').weights.length, 0);
+eq('weight passes', fontWeightValue('350'), '350');
+for (const bad of [null, '', '0', '1001', 'bold', '400;', '-1', '4e2']) {
+  eq('rejected weight ' + JSON.stringify(bad), fontWeightValue(bad), '');
+}
+eq('weight label', fontWeightLabel(350), '350 SemiLight');
+eq('unnamed weight label', fontWeightLabel(290), '290');
 eq('a missing list is empty groups', JSON.stringify(groupSystemFonts(null, 'ja')),
    JSON.stringify({ mono: [], other: [] }));
 

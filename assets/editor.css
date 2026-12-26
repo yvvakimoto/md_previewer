@@ -7,6 +7,8 @@
      * `body.theme-dark`; the two axes are orthogonal. */
     --editor-font-size: 15px;
     --editor-font-family: "Cascadia Code", "Source Han Code JP", "Yu Gothic UI", Consolas, monospace;
+    --editor-font-weight: normal;
+    --editor-font-style: normal;
 
     --bg: #fafafa;
     --fg: #1a1a1a;

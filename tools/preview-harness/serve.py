@@ -49,10 +49,14 @@ CURRENT_BASE = None  # type: str | None
 # Stand-in for the host's /system-fonts answer (src/fonts_win.rs). Every family
 # here ships with Windows.
 SYSTEM_FONTS = [
-    {"name": "Consolas", "japanese": False, "mono": True},
-    {"name": "Impact", "japanese": False, "mono": False},
-    {"name": "MS Gothic", "ja": "ＭＳ ゴシック", "japanese": True, "mono": True},
-    {"name": "Yu Gothic", "ja": "游ゴシック", "japanese": True, "mono": False},
+    {"name": "Consolas", "japanese": False, "mono": True,
+     "weights": [400, 700], "italic": True},
+    {"name": "Impact", "japanese": False, "mono": False,
+     "weights": [400], "italic": False},
+    {"name": "MS Gothic", "ja": "ＭＳ ゴシック", "japanese": True, "mono": True,
+     "weights": [400], "italic": False},
+    {"name": "Yu Gothic", "ja": "游ゴシック", "japanese": True, "mono": False,
+     "weights": [300, 400, 500, 700], "italic": False},
 ]
 
 # Extra MIME types beyond what the stdlib knows (mirrors get_mime_type in main.rs).

@@ -2969,6 +2969,17 @@
             border-radius: 6px;
             padding: 4px 6px;
         }
+        .scale-row select:disabled { opacity: 0.4; }
+        .scale-row .bf-opt {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-right: 12px;
+            white-space: nowrap;
+            color: #24292e;
+        }
+        .scale-row .bf-opt input { margin: 0; }
+        body.dark-mode .scale-row .bf-opt { color: #c9d1d9; }
         body.dark-mode .scale-row select { background: #0d1117; border-color: #30363d; color: #c9d1d9; }
         .scale-row .sc-unit { color: #57606a; margin-left: -4px; }
         .scale-row .fs-fixed {
@@ -3676,6 +3687,10 @@
             'style.bodyFontDefault': { ja: 'スタイルの既定', en: 'Style default' },
             'style.bodyFontJa':    { ja: '日本語フォント', en: 'Japanese fonts' },
             'style.bodyFontOther': { ja: 'その他のフォント', en: 'Other fonts' },
+            'style.bodyFontWeight': { ja: 'ウェイト', en: 'Weight' },
+            'style.bodyFontItalic': { ja: '斜体', en: 'Italic' },
+            // The family has no italic design, so the webview slants the upright.
+            'style.bodyFontItalicSynth': { ja: '斜体（合成）', en: 'Italic (synthesized)' },
             // The content-width row. Same ratio wording as the size row above it, and
             // the same percent readout — two adjacent rows formatted differently read
             // as two unrelated features.
@@ -4659,13 +4674,59 @@
             const s = typeof name === 'string' ? name.trim() : '';
             return s && s.length <= 128 && !/["\\<>{};\u0000-\u001f\u007f]/.test(s) ? '"' + s + '"' : '';
         }
+        // Weight and slant, chosen in the same row. '' / false = the style's own.
+        // Both apply with or without a chosen family.
+        function __fontWeightValue(v) {
+            const n = /^\d{1,4}$/.test(String(v == null ? '' : v)) ? Number(v) : 0;
+            return n >= 1 && n <= 1000 ? String(n) : '';
+        }
         // Ignored under --export-png for the same reason __readFontScale() is.
         function __readBodyFont() {
-            if (window.__captureConfig) return '';
+            if (window.__captureConfig) return { name: '', weight: '', italic: false };
             const v = localStorage.getItem('bodyFont');
-            return __cssFontName(v) ? v.trim() : '';
+            return {
+                name: __cssFontName(v) ? v.trim() : '',
+                weight: __fontWeightValue(localStorage.getItem('bodyFontWeight')),
+                italic: localStorage.getItem('bodyFontItalic') === 'on',
+            };
         }
         let bodyFont = __readBodyFont();
+        // ⚠ Weight and slant INHERIT into everything that does not declare its own,
+        // which a family never did (code and figures name their own face). So they are
+        // stopped at code, figures and — the slant only — headings. The stops sit in
+        // :where(), i.e. at zero specificity: they beat inheritance and nothing else,
+        // and any theme rule still wins. Inline code inside something bold goes on
+        // following it, as it does without a chosen weight.
+        // Inside italic text, emphasis is set upright, or *em* would be invisible.
+        function __bodyFontCss() {
+            const { name, weight, italic } = bodyFont;
+            const decls = [], rules = [];
+            const root = 'body:not(.marp) #preview';
+            const code = 'code,kbd,samp', heads = 'h1,h2,h3,h4,h5,h6';
+            const stops = 'pre,' + code + ',svg,.markwhen-timeline';
+            // The inner fallback is the baseline `body` stack.
+            if (name) decls.push('font-family:' + __cssFontName(name)
+                + ', var(--md-font-fallback, -apple-system, BlinkMacSystemFont, "Segoe UI",'
+                + ' Roboto, Oxygen, Ubuntu, sans-serif) !important;');
+            if (weight) {
+                decls.push('font-weight:' + weight + ' !important;');
+                // ⚠ The UA's `bolder` is relative: over a Light body it computes to 400,
+                // which is not bold at all.
+                rules.push(':where(' + root + ') :where(strong,b){font-weight:'
+                    + (Number(weight) < 600 ? 700 : 900) + ';}');
+                rules.push(':where(' + root + ') :where(' + stops + '){font-weight:400;}');
+                rules.push(':where(' + root + ') :where(' + heads + ',th,strong,b) :where('
+                    + code + '){font-weight:inherit;}');
+            }
+            if (italic) {
+                decls.push('font-style:italic !important;');
+                rules.push(':where(' + root + ') :where(' + heads + ',' + stops + '){font-style:normal;}');
+                rules.push(root + ' :is(em,i):not(:is(' + heads + ',' + stops + ') *)'
+                    + '{font-style:normal !important;}');
+            }
+            // Empty at the default, so an untouched HTML export carries nothing extra.
+            return decls.length ? [root + '{' + decls.join('') + '}'].concat(rules).join('\n') : '';
+        }
         function applyBodyFont() {
             let st = document.getElementById('body-font-style');
             if (!st) {
@@ -4673,26 +4734,68 @@
                 st.id = 'body-font-style';
                 document.head.appendChild(st);
             }
-            // Empty at the default, so an untouched HTML export carries nothing extra.
-            // The inner fallback is the baseline `body` stack.
-            st.textContent = !bodyFont ? ''
-                : 'body:not(.marp) #preview{font-family:' + __cssFontName(bodyFont)
-                    + ', var(--md-font-fallback, -apple-system, BlinkMacSystemFont, "Segoe UI",'
-                    + ' Roboto, Oxygen, Ubuntu, sans-serif) !important;}';
+            st.textContent = __bodyFontCss();
         }
-        function setBodyFont(name) {
-            const next = __cssFontName(name) ? name.trim() : '';
-            if (next === bodyFont) { __updateBodyFontUI(); return; }
+        // `patch` holds any of name / weight / italic; whatever is invalid becomes
+        // the default.
+        function setBodyFont(patch) {
+            const next = Object.assign({}, bodyFont, patch);
+            next.name = __cssFontName(next.name) ? next.name.trim() : '';
+            next.weight = __fontWeightValue(next.weight);
+            next.italic = !!next.italic;
+            const renamed = next.name !== bodyFont.name;
+            if (!renamed && next.weight === bodyFont.weight && next.italic === bodyFont.italic) {
+                __updateBodyFontUI();
+                return;
+            }
             const anchor = capturePreviewAnchor();
             bodyFont = next;
-            if (next) localStorage.setItem('bodyFont', next);
-            else localStorage.removeItem('bodyFont');
             applyBodyFont();
+            // A weight the new family has no face for is dropped rather than left to
+            // CSS matching, which would show a neighbour under the old label.
+            if (renamed && next.weight) {
+                const has = __bodyFontFaces().weights;
+                if (has.length && !has.includes(Number(next.weight))) {
+                    next.weight = '';
+                    applyBodyFont();
+                }
+            }
+            for (const [key, v] of [['bodyFont', next.name], ['bodyFontWeight', next.weight],
+                                    ['bodyFontItalic', next.italic ? 'on' : '']]) {
+                if (v) localStorage.setItem(key, v);
+                else localStorage.removeItem(key);
+            }
             // Other advance widths wrap the lines elsewhere, so bunko must re-split.
             __schedulePaginateRefresh();
             requestAnimationFrame(() => restorePreviewAnchor(anchor));
             __updateBodyFontUI();
         }
+        // What the family in use really offers: { weights: [300, 400, …], italic }.
+        // With no family chosen, that is the style's own stack: its first installed
+        // family plus its first Japanese one, since a Latin face in front leaves the
+        // kana to the other. Empty until the font list has arrived.
+        // Mirror: fontFacesOf() in tools/build-editor/editorPrefs.js.
+        function __bodyFontFaces() {
+            const list = __systemFonts || [];
+            const find = (n) => list.find((f) =>
+                [f.name, f.ja].some((x) => x && x.toLowerCase() === n.toLowerCase()));
+            const preview = document.getElementById('preview');
+            const names = bodyFont.name ? [bodyFont.name]
+                : (getComputedStyle(preview).fontFamily.match(/"[^"]*"|[^,]+/g) || [])
+                    .map((n) => n.trim().replace(/^"|"$/g, ''));
+            const hits = names.map(find).filter(Boolean);
+            const used = [hits[0], hits.find((f) => f.japanese)].filter(Boolean);
+            return {
+                weights: [...new Set(used.flatMap((f) => f.weights || []))].sort((a, b) => a - b),
+                italic: used.length > 0 && !!used[0].italic,
+            };
+        }
+        // The conventional names of the CSS weights. Terms, not copy: the same in
+        // both UI languages. Mirror: FONT_WEIGHT_NAMES in editorPrefs.js.
+        const __FONT_WEIGHT_NAMES = {
+            100: 'Thin', 200: 'ExtraLight', 300: 'Light', 350: 'SemiLight', 400: 'Regular',
+            500: 'Medium', 600: 'SemiBold', 700: 'Bold', 800: 'ExtraBold', 900: 'Black',
+        };
         // The installed families, from the host's /system-fonts route
         // (src/fonts_win.rs). Asked for when the S modal first opens, never at boot.
         // A failure leaves the list empty and is retried on the next open.
@@ -6516,7 +6619,8 @@
             const nodes = [mk('', t('style.bodyFontDefault'))];
             // Not installed (any more), or the list has not arrived: still say which
             // font is selected rather than showing a blank control.
-            if (bodyFont && !fonts.some((f) => f.name === bodyFont)) nodes.push(mk(bodyFont, bodyFont));
+            const { name: current, weight, italic } = bodyFont;
+            if (current && !fonts.some((f) => f.name === current)) nodes.push(mk(current, current));
             const labelOf = (f) => (uiLang === 'ja' && f.ja) || f.name;
             for (const [key, japanese] of [['style.bodyFontJa', true], ['style.bodyFontOther', false]]) {
                 const members = fonts.filter((f) => !!f.japanese === japanese);
@@ -6529,9 +6633,23 @@
                 nodes.push(g);
             }
             sel.replaceChildren(...nodes);
-            sel.value = bodyFont;
+            sel.value = current;
+            // Only weights with a real face are offered; a stored one that this family
+            // lacks (the style was switched) is still shown as the current choice.
+            const faces = __bodyFontFaces();
+            const weights = faces.weights.slice();
+            if (weight && !weights.includes(Number(weight))) weights.push(Number(weight));
+            const wsel = document.getElementById('body-font-weight');
+            wsel.replaceChildren(mk('', t('style.bodyFontDefault')),
+                ...weights.sort((a, b) => a - b).map((w) =>
+                    mk(String(w), w + (__FONT_WEIGHT_NAMES[w] ? ' ' + __FONT_WEIGHT_NAMES[w] : ''))));
+            wsel.value = weight;
+            wsel.disabled = !weight && weights.length < 2;
+            document.getElementById('body-font-italic').checked = italic;
+            document.getElementById('body-font-italic-label').textContent =
+                t(fonts.length && !faces.italic ? 'style.bodyFontItalicSynth' : 'style.bodyFontItalic');
             const reset = document.querySelector('#body-font-row [data-act="body-font-reset"]');
-            if (reset) reset.disabled = !bodyFont;
+            if (reset) reset.disabled = !current && !weight && !italic;
         }
         // The readout is an <input>, so a reader can type a percentage instead of
         // stepping to it. ⚠ Never written while it holds focus — that would fight
@@ -6796,7 +6914,9 @@
             const m = __styleModal();
             if (!m || !m.classList.contains('visible')) return;
             const target = e.target instanceof Element ? e.target : null;
-            if (target && target.id === 'body-font-select') { setBodyFont(target.value); return; }
+            if (target && target.id === 'body-font-select') { setBodyFont({ name: target.value }); return; }
+            if (target && target.id === 'body-font-weight') { setBodyFont({ weight: target.value }); return; }
+            if (target && target.id === 'body-font-italic') { setBodyFont({ italic: target.checked }); return; }
             if (!target || !target.matches('.sc-value')) return;
             const font = target.id === 'font-scale-value';
             if (!font && target.id !== 'width-scale-value') return;
@@ -6850,7 +6970,10 @@
                 }
                 return;
             }
-            if (target.closest('#body-font-row button[data-act]')) { setBodyFont(''); return; }
+            if (target.closest('#body-font-row button[data-act]')) {
+                setBodyFont({ name: '', weight: '', italic: false });
+                return;
+            }
             // Body text scale row. Checked before the .style-row branch below: it
             // lives outside the table, so it can never be mistaken for a style
             // switch, but keeping the order explicit keeps that true if it moves.
@@ -19231,6 +19354,13 @@ ${inspectorScript ? `<script>${inspectorScript}<\/script>\n` : ''}</body>
                     <!-- Filled by __updateBodyFontUI(); the list comes from the host. -->
                     <select id="body-font-select" data-i18n-attr="aria-label:style.bodyFont" aria-label="本文のフォント"></select>
                     <button type="button" class="fs-reset" data-act="body-font-reset" data-i18n="style.resetDefaults">既定に戻す</button>
+                </div>
+                <div class="fs-control">
+                    <label class="bf-opt"><span data-i18n="style.bodyFontWeight">ウェイト</span>
+                        <select id="body-font-weight"></select></label>
+                    <!-- No data-i18n: __updateBodyFontUI() picks between two labels. -->
+                    <label class="bf-opt"><input type="checkbox" id="body-font-italic">
+                        <span id="body-font-italic-label">斜体</span></label>
                 </div>
             </div>
             <div id="font-scale-row" class="scale-row">
